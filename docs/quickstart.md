@@ -1,4 +1,4 @@
-# Quickstart（本机，零编译）
+# Quickstart（本机，零编译——所有构建在 GitHub Actions）
 
 前提：Node ≥ 18。不需要 Android SDK、不需要 root、不需要 PC。
 
