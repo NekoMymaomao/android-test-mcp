@@ -1,0 +1,90 @@
+{
+  "probedAt": "2026-11-20T12:36:46.222Z",
+  "ok": [
+    "sdk",
+    "selinux-context",
+    "binder-node",
+    "cmd-package-list"
+  ],
+  "blocked": [
+    "cmd-package-install",
+    "input-inject",
+    "screencap",
+    "dumpsys-window",
+    "uiautomator-dump"
+  ],
+  "rows": [
+    {
+      "name": "sdk",
+      "cmd": "getprop ro.build.version.sdk",
+      "rc": 0,
+      "ok": true,
+      "evidence": "35",
+      "note": ""
+    },
+    {
+      "name": "selinux-context",
+      "cmd": "cat /proc/self/attr/current",
+      "rc": 0,
+      "ok": true,
+      "evidence": "u:r:untrusted_app:s0:c84,c256,c512,c768\u0000",
+      "note": ""
+    },
+    {
+      "name": "binder-node",
+      "cmd": "ls -l /dev/binderfs/binder",
+      "rc": 0,
+      "ok": true,
+      "evidence": "crw-rw-rw- 1 root root 496,   1 1970-04-09 09:11 /dev/binderfs/binder",
+      "note": ""
+    },
+    {
+      "name": "cmd-package-list",
+      "cmd": "/system/bin/cmd package list packages",
+      "rc": 0,
+      "ok": true,
+      "evidence": "package:com.oppo.instant.local.service",
+      "note": "只读，无权限要求"
+    },
+    {
+      "name": "cmd-package-install",
+      "cmd": "/system/bin/cmd package install /nonexist.apk",
+      "rc": 255,
+      "ok": false,
+      "evidence": "Error: Unable to open file: /nonexist.apk",
+      "note": "仅验到「能进到打开文件」这一步，不等于装得成功"
+    },
+    {
+      "name": "input-inject",
+      "cmd": "/system/bin/input keyevent 3",
+      "rc": 255,
+      "ok": false,
+      "evidence": "Exception occurred while executing 'keyevent':",
+      "note": "需要 INJECT_EVENTS"
+    },
+    {
+      "name": "screencap",
+      "cmd": "/system/bin/screencap -p /data/local/tmp/_probe.png",
+      "rc": 1,
+      "ok": false,
+      "evidence": "Failed to take screenshot. Status: -1",
+      "note": "需要 READ_FRAME_BUFFER"
+    },
+    {
+      "name": "dumpsys-window",
+      "cmd": "/system/bin/dumpsys window displays",
+      "rc": 0,
+      "ok": false,
+      "evidence": "Can't find service: window",
+      "note": "需要 service 查找权限"
+    },
+    {
+      "name": "uiautomator-dump",
+      "cmd": "/system/bin/uiautomator dump /data/local/tmp/_probe.xml",
+      "rc": 1,
+      "ok": false,
+      "evidence": "mkdir: '/data/local/tmp/dalvik-cache': Permission denied",
+      "note": "需要 shell 域"
+    }
+  ]
+}
