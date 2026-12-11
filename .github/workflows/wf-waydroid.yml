@@ -49,7 +49,7 @@ jobs:
 
       - name: 初始化 Waydroid 容器（OTA API + curl 断点续传，绕开 SourceForge 截断）
         run: |
-          IMG=/var/lib/waydroid/images
+          IMG=/usr/share/waydroid-extra/images
           sudo mkdir -p "$IMG"
           # OTA API 给每个镜像的真实 URL 与 sha256（复用官方元数据，不自造源）
           for CH in system vendor; do
