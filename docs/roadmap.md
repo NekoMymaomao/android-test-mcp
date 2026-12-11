@@ -8,7 +8,7 @@
 
 | 能力 | 目标做法（不需宿主权限） | 当前状态 |
 |---|---|---|
-| 壳 APK | 同进程虚拟化引擎（参照 VirtualApp 一系）；被测 app 装进壳数据目录 | 未编译：本机无 Android SDK，走现成 deb 解包工具链（openjdk/aapt/d8/apksigner） |
+| 壳 APK | 同进程虚拟化引擎（参照 VirtualApp 一系）；被测 app 装进壳数据目录 | GitHub Actions 编译（wf-shell.yml，clone 上游现成 Gradle 工程 + 注入插件），本机零编译；CI 骨架已就位，插件源码待补 |
 | 视图树 | 同进程反射 `Activity.getWindow().getDecorView()` | 设计定，未实现；不需要无障碍 |
 | 点击/输入 | 同进程 `dispatchTouchEvent` / `setText` | 设计定，未实现；不需要 INJECT_EVENTS |
 | 安装被测 app | 壳引擎解析 APK 装进自己数据目录 | 设计定，未实现；不需要 pm/Shizuku |
@@ -41,7 +41,7 @@
 | 阶段 | 判据 | 状态 |
 |---|---|---|
 | M0 | bridge/Agent/控制台/mock 闭环 + 工具面 53 + 15/45 全绿 | 完成 |
-| M1 | 本机编出壳 APK（deb 解包工具链） | 进行中 |
+| M1 | GitHub Actions 编出壳 APK（wf-shell.yml，clone VirtualApp + 注入插件） | CI 骨架就位，插件源码待补 |
 | M2 | 壳进程内装一个被测 app + 反射拿 DecorView 树 | 设计定，未实现 |
 | M3 | 壳进程内 dispatchTouchEvent 点击 + 状态回读 | 设计定，未实现 |
 | M4 | 壳内日志/画面接进 Bridge 控制台 | mock 已通，壳内未接 |
