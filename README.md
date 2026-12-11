@@ -80,5 +80,5 @@ docs/ · tooling/adr/ · .github/workflows/
 ## 已知边界
 
 - 当前代码是**宿主直连 fallback**（应用域只读面 + mock）：应用域无 `INJECT_EVENTS` / `READ_FRAME_BUFFER`，真机注入/截图在目标形态（进程内虚拟机壳）里由壳进程自己完成，不走宿主通道。
-- 目标形态的壳 APK 正在建设：本机无 Android SDK，计划用现成 deb 解包工具链（openjdk/aapt/d8/apksigner）编出，装壳时用户点一次「安装」；此后被测 app 的装/跑/点全在壳内。
+- 目标形态的壳 APK **由 GitHub Actions 编译（`.github/workflows/wf-shell.yml`），本机零编译**：CI clone 上游 asLody/VirtualApp 现成 Gradle 工程 + 注入我们的测试插件，产出签名/调试 APK；装壳时用户点一次「安装」；此后被测 app 的装/跑/点全在壳内。
 - 注入类三个动作（tap/input/swipe）均强制 `transformVersion`；DSL 在适配层内调用时不重复校验。
