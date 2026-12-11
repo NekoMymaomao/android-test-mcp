@@ -1,0 +1,80 @@
+name: wf-shell
+
+# 壳 App（进程内虚拟机）编译：全部在 GitHub Actions，本机零编译。
+# 引擎参照 asLody/VirtualApp；CI 直接 clone 上游稳定提交后构建（不把上游源码塞进本仓库）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      va_ref:
+        description: 'VirtualApp 上游 ref（分支/tag/commit）'
+        required: false
+        default: 'master'
+      sign:
+        description: '是否用仓库 Secrets 签名（false=仅 debug 签名，供冒烟）'
+        type: boolean
+        required: false
+        default: false
+  push:
+    tags: ['v*']
+
+env:
+  VA_REPO: asLody/VirtualApp
+  VA_REF: ${{ github.event.inputs.va_ref || 'master' }}
+
+jobs:
+  build-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node 侧冒烟（先保证桥与测试仍绿）
+        run: |
+          npm ci
+          npm run test
+
+      - name: 安装 Android SDK（GitHub runner 自带 cmdline-tools，补 platform/build-tools）
+        uses: android-actions/setup-android@v3
+
+      - name: 接受 SDK 许可
+        run: yes | sdkmanager --licenses >/dev/null || true
+
+      - name: 拉取 VirtualApp 引擎（上游现成项目，不自研）
+        run: |
+          git clone --depth 1 --branch "$VA_REF" "https://github.com/$VA_REPO.git" shell/vendor/VirtualApp
+          echo "VA commit: $(git -C shell/vendor/VirtualApp rev-parse HEAD)"
+
+      - name: 校验上游 Gradle 工程存在
+        run: test -f shell/vendor/VirtualApp/VirtualApp/gradlew && echo "gradlew ok"
+
+      - name: 注入测试能力插件（同进程 DecorView 树 / dispatchTouchEvent / APK 自解析）
+        run: |
+          if [ -d shell/patches ]; then
+            cp -r shell/patches/. shell/vendor/VirtualApp/VirtualApp/app/src/main/java/
+            echo "插件已注入"
+          else
+            echo "shell/patches 不存在：本次只构建上游 debug 壳做冒烟"
+          fi
+
+      - name: 构建壳 APK（debug 冒烟；签名版需 Secrets）
+        working-directory: shell/vendor/VirtualApp/VirtualApp
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+
+      - name: 收集产物与 SHA256
+        run: |
+          APK=$(find shell/vendor/VirtualApp/VirtualApp -name '*.apk' -type f | head -1)
+          test -n "$APK" || { echo "未产出 APK"; exit 1; }
+          ver="${GITHUB_REF_NAME:-dispatch}-${GITHUB_SHA::7}"
+          cp "$APK" "shell-${ver}-arm64.apk"
+          sha256sum "shell-${ver}-arm64.apk" > "shell-${ver}-arm64.sha256"
+          cat "shell-${ver}-arm64.sha256" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shell-apk
+          path: |
+            shell-*.apk
+            shell-*.sha256
+          retention-days: 30
