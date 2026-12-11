@@ -1,0 +1,94 @@
+name: wf-waydroid
+
+# 以 Waydroid 为主体的 App 测试环境：全部在 GitHub Actions 的 Linux runner 上，
+# 不在手机上运行、不需要 Shizuku / 无障碍 / adb root。
+# 本机取证（wf-waydroid-probe）：Ubuntu 26.04 Azure 内核带 ANDROID_BINDER_IPC/BINDERFS=m，
+# modprobe binder_linux OK，mount -t binder OK，repo.waydro.id 可达。
+
+on:
+  workflow_dispatch:
+    inputs:
+      android_image:
+        description: 'Waydroid 镜像 GAPPS 变体（VANILLA / GAPPS）'
+        required: false
+        default: 'VANILLA'
+  push:
+    tags: ['v*']
+
+env:
+  ANDROID_IMAGE: ${{ github.event.inputs.android_image || 'VANILLA' }}
+
+jobs:
+  waydroid-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 内核准备（binder 驱动 + binderfs）
+        run: |
+          sudo modprobe binder_linux devices="binder,hwbinder,vndbinder" || sudo modprobe binder_linux
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs
+          ls -l /dev/binderfs
+
+      - name: 安装 Waydroid（官方源，现成项目）
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates lxc
+          curl -fsSL https://repo.waydro.id/waydroid.gpg | sudo gpg --dearmor -o /usr/share/keyrings/waydroid.gpg
+          echo "deb [signed-by=/usr/share/keyrings/waydroid.gpg] https://repo.waydro.id/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/waydroid.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq waydroid
+
+      - name: 初始化 Waydroid 容器（首启下载镜像）
+        run: |
+          echo "ANDROID_IMAGE=$ANDROID_IMAGE" >> "$GITHUB_ENV"
+          sudo waydroid init -s "$ANDROID_IMAGE"
+          sudo systemctl enable --now waydroid-container
+          for i in $(seq 1 30); do
+            sudo waydroid status | grep -q RUNNING && break
+            sleep 2
+          done
+          sudo waydroid status
+
+      - name: 容器内能力冒烟（Agent 工具面，文本域无视觉）
+        run: |
+          export WAYDROID_CMD="sudo waydroid shell"
+          # 起真机 Agent（host 适配层读 WAYDROID_CMD，把命令送进容器）
+          node agent/src/agent.mjs --host --port 7801 > agent.log 2>&1 &
+          AG=$!
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7801/v1/health && break || sleep 1; done
+          echo "=== app_state（pm list）==="
+          curl -fsS "http://127.0.0.1:7801/v1/app/state?pkg=com.android.settings"
+          echo "=== ui_dump（uiautomator dump -> 节点树）==="
+          curl -fsS "http://127.0.0.1:7801/v1/ui/tree" | head -c 1500
+          echo "=== ui_tap（input tap 360 640）==="
+          TV=$(curl -fsS "http://127.0.0.1:7801/v1/ui/tree" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).data.transformVersion))')
+          curl -fsS -X POST -H 'content-type: application/json' -d "{\"x\":360,\"y\":640,\"transformVersion\":$TV}" "http://127.0.0.1:7801/v1/ui/tap"
+          echo "=== log_read（logcat -d -t）==="
+          curl -fsS "http://127.0.0.1:7801/v1/log/read?limit=10" | head -c 1200
+          kill $AG || true
+
+      - name: 接我们的 Agent（Bridge → Waydroid shell 适配层）
+        run: |
+          npm ci
+          # host 适配层读 WAYDROID_CMD 前缀，把 shell 命令送进容器；
+          # 不存在时按现有能力返回 E_CHANNEL_UNAVAILABLE（不假装能调）。
+          echo "WAYDROID_CMD=sudo waydroid shell" >> "$GITHUB_ENV"
+          npm run test
+
+      - name: 归档日志与证据
+        if: always()
+        run: |
+          sudo waydroid logcat -d > waydroid-logcat.txt 2>/dev/null || true
+          sudo journalctl -u waydroid-container --no-pager -n 200 > waydroid-journal.txt 2>/dev/null || true
+          echo "archived"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: waydroid-evidence
+          path: |
+            waydroid-logcat.txt
+            waydroid-journal.txt
+          retention-days: 30
