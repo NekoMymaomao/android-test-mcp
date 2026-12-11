@@ -51,6 +51,12 @@ jobs:
         run: |
           IMG=/usr/share/waydroid-extra/images
           sudo mkdir -p "$IMG"
+          sudo mkdir -p /tmp/waydroid-cache
+          # Actions cache：命中则跳过 1GB 下载
+          if [ -f /tmp/waydroid-cache/system.zip ] && [ -f /tmp/waydroid-cache/vendor.zip ]; then
+            echo "cache hit, skip download"
+            sudo cp /tmp/waydroid-cache/*.zip /tmp/
+          else
           # OTA API 给每个镜像的真实 URL 与 sha256（复用官方元数据，不自造源）
           for CH in system vendor; do
             if [ "$CH" = system ]; then
@@ -72,9 +78,16 @@ jobs:
             [ "$GOT" = "$HASH" ] || { echo "$CH 镜像哈希不符"; exit 1; }
             sudo unzip -o -q "$ZIP" -d "$IMG"
           done
+          sudo cp /tmp/waydroid-*.zip /tmp/waydroid-cache/ || true
+          fi
           ls -lh "$IMG"
           # 镜像已在预置目录，init 会跳过联网下载
-          sudo waydroid init -s "$ANDROID_IMAGE"
+          sudo waydroid init -s "$ANDROID_IMAGE" || true
+          echo "=== init 后 overlay/诊断 ==="
+          sudo ls -lh /var/lib/waydroid/overlay/ 2>&1 | head
+          sudo ls -lh /var/lib/waydroid/rootfs/ 2>&1 | head -5
+          echo "=== waydroid log ==="; sudo waydroid log -n 60 2>&1 | tail -40 || true
+          echo "=== container journal ==="; sudo journalctl -u waydroid-container --no-pager -n 80 2>&1 | tail -40 || true
           sudo systemctl enable --now waydroid-container || sudo systemctl restart waydroid-container
           for i in $(seq 1 60); do
             sudo waydroid status | grep -qi RUNNING && break
@@ -82,6 +95,11 @@ jobs:
           done
           sudo waydroid status
           sudo waydroid status | grep -qi RUNNING || { echo "容器未运行"; exit 1; }
+
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/waydroid-cache
+          key: waydroid-images-v1
 
       - name: 容器内能力冒烟（Agent 工具面，文本域无视觉）
         run: |
