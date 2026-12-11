@@ -27,7 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # VirtualApp 2017 项目：compileSdk 26 / buildTools 26.0.2，必须 JDK 8
+      # SDK cmdline-tools 需要 JDK 17+；旧 Gradle 插件需要 JDK 8，两个都装
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -62,6 +66,8 @@ jobs:
       - name: 构建壳 APK（debug 冒烟；签名版需 Secrets）
         working-directory: shell/vendor/VirtualApp/VirtualApp
         run: |
+          echo "Gradle JAVA_HOME=$JAVA_HOME"
+          java -version 2>&1 | head -1
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
