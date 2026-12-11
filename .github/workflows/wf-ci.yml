@@ -1,0 +1,38 @@
+name: wf-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 安装依赖（锁定 lockfile）
+        run: npm ci
+      - name: 语法检查
+        run: |
+          for f in bridge/src/*.mjs agent/src/*.mjs agent/src/adapters/*.mjs console/app.js tools/*.mjs; do
+            node --check "$f"
+          done
+      - name: 语义表校验
+        run: node -e "const s=require('./schemas/tools.json');const n=new Set();for(const t of s.tools){if(n.has(t.name))throw new Error('重复工具 '+t.name);n.add(t.name);if(!t.http||!t.http.path)throw new Error('缺 http 落点 '+t.name)}console.log('tools',s.tools.length,'ok')"
+      - name: 单测
+        run: node bridge/test/unit.mjs
+      - name: 端到端
+        run: npm run e2e
+      - name: 生成 manifest
+        run: npm run manifest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports-and-manifest
+          path: |
+            reports/
+            manifest/
+          retention-days: 30
