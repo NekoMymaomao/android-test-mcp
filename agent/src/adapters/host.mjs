@@ -14,8 +14,10 @@ const run = (bin, args, timeout = 8000) => {
   const fullArgs = wayParts ? [...prefix, bin, ...args] : args
   return new Promise((res) => {
     execFile(cmd, fullArgs, { timeout, maxBuffer: 1 << 20, env: { ...process.env, PATH: wayParts ? process.env.PATH : ANDROID_PATH } }, (e, stdout, stderr) => {
-      const rc = e ? (typeof e.code === 'number' ? e.code : 1) : 0
-      res({ rc, out: String(stdout || '').trim(), err: String(stderr || '').trim() })
+      const er = String(stderr || '')
+      const stopped = /container is STOPPED|container is not running|cannot access|No such file/i.test(er)
+      const rc = e ? (typeof e.code === 'number' ? e.code : 1) : (stopped ? 1 : 0)
+      res({ rc, out: String(stdout || '').trim(), err: er.trim(), stopped })
     })
   })
 }
