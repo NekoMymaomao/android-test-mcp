@@ -13,7 +13,8 @@ test -d "$APP" || { echo "[patch] 找不到 $APP"; exit 1; }
 # 1) 拷插件源码
 mkdir -p "$APP/testagent"
 cp "$SRC/io/virtualapp/testagent/TestAgent.java" "$APP/testagent/TestAgent.java"
-echo "[patch] TestAgent.java 已注入"
+cp "$SRC/io/virtualapp/testagent/LogRing.java" "$APP/testagent/LogRing.java"
+echo "[patch] TestAgent.java + LogRing.java 已注入"
 
 # 2) 在 VApp.onCreate 的 gApp = this 后插入 init 调用（幂等）
 VAPP="$APP/VApp.java"
