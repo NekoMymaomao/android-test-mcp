@@ -1,0 +1,1383 @@
+{
+  "toolsetVersion": "0.8.0",
+  "note": "工具面单一事实源。描述/参数/语义表/HTTP 落点只在这里定义；bridge 只读。未收录的 §12 工具见 docs/roadmap.md「已声明未实现」。",
+  "tools": [
+    {
+      "name": "env_status",
+      "description": "环境与通道状态、形态、能力集、降级项。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/env/status"
+      }
+    },
+    {
+      "name": "device_info",
+      "description": "设备与环境信息（SDK、ABI、屏、transformVersion、通道就绪度）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/device"
+      }
+    },
+    {
+      "name": "app_state",
+      "description": "app 状态：安装、前后台、pid、内存、ANR/崩溃标记。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pkg": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/app/state"
+      }
+    },
+    {
+      "name": "app_launch",
+      "description": "拉起 app 并做首屏健康检查。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pkg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pkg"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 20000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/app/launch"
+      }
+    },
+    {
+      "name": "app_stop",
+      "description": "停止 app（force-stop）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pkg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pkg"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 10000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/app/stop"
+      }
+    },
+    {
+      "name": "app_clear_data",
+      "description": "清 app 数据。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pkg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pkg"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "destructive",
+      "timeoutMs": 15000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/app/clear"
+      }
+    },
+    {
+      "name": "env_snapshot",
+      "description": "打会话快照（data + 显示参数），供失败回滚。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 20000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/env/snapshot"
+      }
+    },
+    {
+      "name": "env_rollback",
+      "description": "回滚到指定快照。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "snapshotId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshotId"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "destructive",
+      "timeoutMs": 20000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/env/rollback"
+      }
+    },
+    {
+      "name": "ui_dump",
+      "description": "视图树（纯文本），节点含 rid/text/class/bounds/clickable/selected/enabled，附 transformVersion。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "compact": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/ui/tree"
+      }
+    },
+    {
+      "name": "state_snapshot",
+      "description": "一次拿：可交互节点精简视图 + 最近错误日志 + app 状态 + transformVersion。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "logLimit": {
+            "type": "integer",
+            "default": 20
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 10000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/state/snapshot"
+      }
+    },
+    {
+      "name": "ui_tap",
+      "description": "坐标注入，必须带 ui_dump 的 transformVersion，不一致即拒（E_UI_TRANSFORM_STALE）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "transformVersion": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "transformVersion"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/ui/tap"
+      }
+    },
+    {
+      "name": "ui_input",
+      "description": "向聚焦节点输入文本，可选按 rid 定位。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "rid": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "replace",
+              "append"
+            ]
+          },
+          "transformVersion": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text",
+          "transformVersion"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/ui/input"
+      }
+    },
+    {
+      "name": "ui_swipe",
+      "description": "滑动/滚动。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x1": {
+            "type": "number"
+          },
+          "y1": {
+            "type": "number"
+          },
+          "x2": {
+            "type": "number"
+          },
+          "y2": {
+            "type": "number"
+          },
+          "durationMs": {
+            "type": "integer",
+            "default": 300
+          },
+          "transformVersion": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2",
+          "transformVersion"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 10000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/ui/swipe"
+      }
+    },
+    {
+      "name": "ui_find",
+      "description": "按 rid/text/class 查节点。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rid": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/ui/find"
+      }
+    },
+    {
+      "name": "dev_overlay",
+      "description": "开发者选项：显示布局边界 / 指针位置。mode=on|off|status。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off",
+              "status"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/dev/overlay"
+      }
+    },
+    {
+      "name": "device_key",
+      "description": "硬件键：power/back/home/recents/volume_up/volume_down/camera。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/key"
+      }
+    },
+    {
+      "name": "device_rotate",
+      "description": "旋转显示，递增 transformVersion。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "degrees": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/rotate"
+      }
+    },
+    {
+      "name": "device_zoom",
+      "description": "改 density/缩放，递增 transformVersion。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "density": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/zoom"
+      }
+    },
+    {
+      "name": "screenshot",
+      "description": "截一帧；叠框可选；无法捕获时 partial=true。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "overlayBounds": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 12000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/screen/shot"
+      }
+    },
+    {
+      "name": "log_read",
+      "description": "按游标增量读日志，返回 nextCursor。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/log/read"
+      }
+    },
+    {
+      "name": "log_wait",
+      "description": "等一条匹配日志（一次性语义）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "default": 3000
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 15000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/log/wait"
+      }
+    },
+    {
+      "name": "perf_report",
+      "description": "启动耗时/FPS/内存/CPU/APK 体积。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 15000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/perf/report"
+      }
+    },
+    {
+      "name": "metrics",
+      "description": "Agent 自身指标（请求数、错误数、运行时长）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 5000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/metrics"
+      }
+    },
+    {
+      "name": "file_list",
+      "description": "列目录。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 10000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/files/list"
+      }
+    },
+    {
+      "name": "file_pull",
+      "description": "读文件内容（文本，>64KB 截断）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 15000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/files/get"
+      }
+    },
+    {
+      "name": "file_push",
+      "description": "写文件。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 15000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/files/put"
+      }
+    },
+    {
+      "name": "case_list",
+      "description": "列可用用例。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 5000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/case/list"
+      }
+    },
+    {
+      "name": "case_run",
+      "description": "执行用例：preparing(快照) → running → 断言 → 失败回滚 → 报告。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "inline": {
+            "type": "object"
+          },
+          "caseRunId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 60000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/case/run"
+      }
+    },
+    {
+      "name": "popup_policy",
+      "description": "系统弹窗策略：auto_allow / auto_dismiss / report_only / block。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "auto_allow",
+              "auto_dismiss",
+              "report_only",
+              "block"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/popup/policy"
+      }
+    },
+    {
+      "name": "env_init",
+      "description": "通道自检：逐条给可用/不可用与开启路径（v1.1 已无容器，初始化退化为自检）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 15000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/env/init"
+      }
+    },
+    {
+      "name": "app_restart",
+      "description": "重启 app：force-stop 后重新拉起并做首屏检查。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pkg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pkg"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 30000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/app/restart"
+      }
+    },
+    {
+      "name": "storage_gc",
+      "description": "存储保留策略：按数量/天数/字节取先到者淘汰（只动指定目录普通文件）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dir": {
+            "type": "string"
+          },
+          "maxFiles": {
+            "type": "integer"
+          },
+          "maxDays": {
+            "type": "integer"
+          },
+          "maxBytes": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "destructive",
+      "timeoutMs": 30000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/storage/gc"
+      }
+    },
+    {
+      "name": "device_network",
+      "description": "虚拟网络状态：信号强度/类型/语音数据/运营商（mock 生效，真机需 Shizuku）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "signal": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/network"
+      }
+    },
+    {
+      "name": "device_battery",
+      "description": "虚拟电池：电量/充电状态/健康度。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer"
+          },
+          "charging": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/battery"
+      }
+    },
+    {
+      "name": "device_gps",
+      "description": "注入经纬度与海拔（模拟定位）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "alt": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/gps"
+      }
+    },
+    {
+      "name": "device_sensor",
+      "description": "传感器开关与旋转角度注入。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "accelerometer": {
+            "type": "string"
+          },
+          "gyroscope": {
+            "type": "string"
+          },
+          "rotation": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/sensor"
+      }
+    },
+    {
+      "name": "device_power",
+      "description": "电源键：点按=开关屏/锁屏，长按=关机菜单。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "long": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/power"
+      }
+    },
+    {
+      "name": "device_volume",
+      "description": "音量增减（0-15），返回当前值。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "delta": {
+            "type": "integer"
+          },
+          "set": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/volume"
+      }
+    },
+    {
+      "name": "log_query",
+      "description": "日志查询语言：level/tag/正则/时间范围/traceId，可选错误聚类。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "caseInsensitive": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 12000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/log/query"
+      }
+    },
+    {
+      "name": "case_record",
+      "description": "录制/停止/查询：把操作流录成按选择器重定位的用例 YAML+JSON。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop",
+              "status"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "pkg": {
+            "type": "string"
+          },
+          "includeAssert": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 10000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/case/record"
+      }
+    },
+    {
+      "name": "env_matrix_run",
+      "description": "环境矩阵：locale/深色/密度组合批量跑同一用例，按维度聚合。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "inline": {
+            "type": "object"
+          },
+          "variants": {
+            "type": "array"
+          },
+          "matrixId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 180000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/case/matrix"
+      }
+    },
+    {
+      "name": "data_seed",
+      "description": "数据工厂：清数据并按预置注入（fixture / 预置账号 / 待处理弹窗）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "destructive",
+      "timeoutMs": 30000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/data/seed"
+      }
+    },
+    {
+      "name": "popup_rules",
+      "description": "弹窗规则库：设置规则与全局动作覆写（auto_allow/auto_dismiss/report_only/block）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/popup/rules"
+      }
+    },
+    {
+      "name": "preview_start",
+      "description": "开始实时预览（SSE 推帧；mock 层为 SVG 叠框帧，真机需截图通道）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fps": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/preview/start"
+      }
+    },
+    {
+      "name": "preview_stop",
+      "description": "停止实时预览，返回帧数与时长。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/preview/stop"
+      }
+    },
+    {
+      "name": "report_get",
+      "description": "按 caseRunId 取用例报告（json 全文 + html 路径）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "caseRunId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "caseRunId"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/report/get"
+      }
+    },
+    {
+      "name": "env_reset",
+      "description": "重置会话环境到初始态（mock 层全量复位；真机需 Shizuku 清数据+复位显示参数）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "destructive",
+      "timeoutMs": 30000,
+      "mutatesApp": true,
+      "http": {
+        "method": "POST",
+        "path": "/v1/env/reset"
+      }
+    },
+    {
+      "name": "clock_control",
+      "description": "时钟控制：real/freeze/offset 三态与偏移毫秒（§10.4）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "real",
+              "freeze",
+              "offset"
+            ]
+          },
+          "offsetMs": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/clock"
+      }
+    },
+    {
+      "name": "feature_flags",
+      "description": "特性开关覆写：设/查/清远端配置与实验分组（§10.6）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {},
+          "clear": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": true,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/flags"
+      }
+    },
+    {
+      "name": "ui_deeplink",
+      "description": "deeplink/intent 注入：am start -d <uri>（§10.5）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 20000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/ui/deeplink"
+      }
+    },
+    {
+      "name": "ui_push",
+      "description": "FCM 模拟下发：构造消息直达 messaging service（§10.5）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 15000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/ui/push"
+      }
+    },
+    {
+      "name": "device_camera",
+      "description": "模拟相机触发（KEYCODE_CAMERA）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "idempotent": false,
+      "atomic": false,
+      "sideEffects": "state",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "POST",
+        "path": "/v1/device/camera"
+      }
+    },
+    {
+      "name": "ui_verify",
+      "description": "指针回读/状态比对：按 rid 校验 selected/text 是否符合预期（§5.3 验证环节）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rid": {
+            "type": "string"
+          },
+          "expectSelected": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ]
+          },
+          "expectText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rid"
+        ],
+        "additionalProperties": false
+      },
+      "idempotent": true,
+      "atomic": true,
+      "sideEffects": "none",
+      "timeoutMs": 8000,
+      "mutatesApp": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/ui/verify"
+      }
+    }
+  ]
+}
