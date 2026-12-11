@@ -47,53 +47,24 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq waydroid
 
-      - name: 初始化 Waydroid 容器（OTA API + curl 分段续传）
+      - name: 初始化 Waydroid 容器（官方 init 下载 + session 诊断）
         run: |
-          IMG=/usr/share/waydroid-extra/images
-          LIVE=/var/lib/waydroid/images
-          sudo mkdir -p "$IMG" "$LIVE"
-          # OTA API 给每个镜像的真实 URL 与 sha256（复用官方元数据，不自造源）
-          for CH in system vendor; do
-            if [ "$CH" = system ]; then
-              OTA="https://ota.waydro.id/system/lineage/waydroid_x86_64/$ANDROID_IMAGE.json"
-            else
-              OTA="https://ota.waydro.id/vendor/waydroid_x86_64/MAINLINE.json"
-            fi
-            JSON=$(curl -fsSL --retry 5 "$OTA")
-            URL=$(echo "$JSON" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s).response;const r=a.reduce((x,y)=>(+y.datetime>+x.datetime)?y:x);console.log(r.url)})')
-            HASH=$(echo "$JSON" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s).response;const r=a.reduce((x,y)=>(+y.datetime>+x.datetime)?y:x);console.log(r.id)})')
-            echo "$CH url=$URL"
-            ZIP="/tmp/waydroid-$CH.zip"
-            # SourceForge 拒绝 Range 分段（aria2c 403），改用 curl 单连接+断点续传；
-            # --speed-limit/--speed-time 容忍链路慢速，--retry 自动续传。
-            # runner 在美国西部，SourceForge 直链很快（实测 847MB+181MB 约 20 秒）；
-            # 简单 curl 即可，sha256 校验兜底。
-            curl -L --retry 3 -o "$ZIP" "$URL"
-            GOT=$(sha256sum "$ZIP" | cut -d" " -f1)
-            echo "$CH sha256 got=$GOT expect=$HASH"
-            [ "$GOT" = "$HASH" ] || { echo "$CH 镜像哈希不符"; exit 1; }
-            sudo unzip -o -q "$ZIP" -d "$IMG"
-            sudo unzip -o -q "$ZIP" -d "$LIVE"
-          done
-          echo "=== live images ==="; sudo ls -lh "$LIVE"
-          ls -lh "$IMG"
-          # 镜像已在预置目录，init 会跳过联网下载
-          sudo waydroid init -s "$ANDROID_IMAGE" || true
-          echo "=== init 后 overlay/诊断 ==="
-          sudo ls -lh /var/lib/waydroid/overlay/ 2>&1 | head
-          sudo ls -lh /var/lib/waydroid/rootfs/ 2>&1 | head -5
-          echo "=== waydroid log ==="; sudo waydroid log -n 60 2>&1 | tail -40 || true
-          echo "=== container journal ==="; sudo journalctl -u waydroid-container --no-pager -n 80 2>&1 | tail -40 || true
+          # 用 Waydroid 官方 init 下载镜像（美国 runner 上实测 ~20 秒完成，比我自写 curl 更快更稳）
+          sudo waydroid init -s "$ANDROID_IMAGE"
+          echo "=== init state ==="; sudo waydroid status
+          echo "=== images ==="; sudo ls -lh /var/lib/waydroid/images/ 2>&1 | head
+          echo "=== overlay ==="; sudo ls -lh /var/lib/waydroid/overlay/ 2>&1 | head
           sudo systemctl enable waydroid-container
           sudo systemctl restart waydroid-container
           sleep 3
-          # 显式启动 session（CI 无图形会话，waydroid session start 会拉起容器）
           nohup sudo waydroid session start > /tmp/waydroid-session.log 2>&1 &
           for i in $(seq 1 60); do
             sudo waydroid status | grep -qi RUNNING && break
             sleep 2
           done
-          echo "=== session log ==="; cat /tmp/waydroid-session.log | tail -20 || true
+          echo "=== session log ==="; cat /tmp/waydroid-session.log | tail -30 || true
+          echo "=== waydroid log ==="; sudo waydroid log -n 60 2>&1 | tail -40 || true
+          echo "=== journal ==="; sudo journalctl -u waydroid-container --no-pager -n 60 2>&1 | tail -40 || true
           sudo waydroid status
           sudo waydroid status | grep -qi RUNNING || { echo "容器未运行"; exit 1; }
 
