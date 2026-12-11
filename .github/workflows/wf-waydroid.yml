@@ -47,21 +47,41 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq waydroid
 
-      - name: 初始化 Waydroid 容器（首启下载镜像）
+      - name: 初始化 Waydroid 容器（OTA API + curl 断点续传，绕开 SourceForge 截断）
         run: |
-          echo "ANDROID_IMAGE=$ANDROID_IMAGE" >> "$GITHUB_ENV"
-          # 镜像下载偶发中断（实测 102/189MB 断），最多重试 3 次
-          for attempt in 1 2 3; do
-            echo "waydroid init attempt $attempt"
-            sudo waydroid init -s "$ANDROID_IMAGE" && break || sleep 5
+          IMG=/var/lib/waydroid/images
+          sudo mkdir -p "$IMG"
+          # OTA API 给每个镜像的真实 URL 与 sha256（复用官方元数据，不自造源）
+          for CH in system vendor; do
+            if [ "$CH" = system ]; then
+              OTA="https://ota.waydro.id/system/lineage/waydroid_x86_64/$ANDROID_IMAGE.json"
+            else
+              OTA="https://ota.waydro.id/vendor/waydroid_x86_64/MAINLINE.json"
+            fi
+            JSON=$(curl -fsSL --retry 5 "$OTA")
+            URL=$(echo "$JSON" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s).response;const r=a.reduce((x,y)=>(+y.datetime>+x.datetime)?y:x);console.log(r.url)})')
+            HASH=$(echo "$JSON" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s).response;const r=a.reduce((x,y)=>(+y.datetime>+x.datetime)?y:x);console.log(r.id)})')
+            echo "$CH url=$URL"
+            ZIP="/tmp/waydroid-$CH.zip"
+            # 断点续传：SourceForge 直链会中途断，curl 自动重试+续传
+            for attempt in 1 2 3 4 5; do
+              curl -L --retry 3 -C - -o "$ZIP" "$URL" && break || sleep 3
+            done
+            GOT=$(sha256sum "$ZIP" | cut -d" " -f1)
+            echo "$CH sha256 got=$GOT expect=$HASH"
+            [ "$GOT" = "$HASH" ] || { echo "$CH 镜像哈希不符"; exit 1; }
+            sudo unzip -o -q "$ZIP" -d "$IMG"
           done
+          ls -lh "$IMG"
+          # 镜像已在预置目录，init 会跳过联网下载
+          sudo waydroid init -s "$ANDROID_IMAGE"
           sudo systemctl enable --now waydroid-container || sudo systemctl restart waydroid-container
           for i in $(seq 1 60); do
             sudo waydroid status | grep -qi RUNNING && break
             sleep 2
           done
           sudo waydroid status
-          sudo waydroid status | grep -i RUNNING || { echo "容器未运行"; exit 1; }
+          sudo waydroid status | grep -qi RUNNING || { echo "容器未运行"; exit 1; }
 
       - name: 容器内能力冒烟（Agent 工具面，文本域无视觉）
         run: |
