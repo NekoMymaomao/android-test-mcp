@@ -70,10 +70,12 @@ jobs:
           echo "=== app_state（pm list）==="
           curl -fsS "http://127.0.0.1:7801/v1/app/state?pkg=com.android.settings"
           echo "=== ui_dump（uiautomator dump -> 节点树）==="
-          curl -fsS "http://127.0.0.1:7801/v1/ui/tree" | head -c 1500
+          TREE=$(curl -sS "http://127.0.0.1:7801/v1/ui/tree")
+          echo "$TREE" | head -c 1500
+          TV=$(echo "$TREE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log(j.ok?(j.data.transformVersion||1):1)}catch(e){console.log(1)}})')
+          echo "transformVersion=$TV"
           echo "=== ui_tap（input tap 360 640）==="
-          TV=$(curl -fsS "http://127.0.0.1:7801/v1/ui/tree" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).data.transformVersion))')
-          curl -fsS -X POST -H 'content-type: application/json' -d "{\"x\":360,\"y\":640,\"transformVersion\":$TV}" "http://127.0.0.1:7801/v1/ui/tap"
+          curl -sS -X POST -H 'content-type: application/json' -d "{\"x\":360,\"y\":640,\"transformVersion\":$TV}" "http://127.0.0.1:7801/v1/ui/tap"
           echo "=== log_read（logcat -d -t）==="
           curl -fsS "http://127.0.0.1:7801/v1/log/read?limit=10" | head -c 1200
           kill $AG || true
