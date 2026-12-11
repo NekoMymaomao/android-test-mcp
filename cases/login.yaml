@@ -1,0 +1,11 @@
+case: 登录成功
+steps:
+  - ui.tap:   { text: "用户名" }
+  - ui.input: { text: "test@example.com" }
+  - ui.tap:   { text: "密码" }
+  - ui.input: { text: "Passw0rd", mode: replace }
+  - ui.tap:   { text: "登录", verify: pageChanged }
+assert:
+  - log.match:  { level: E, absent: true }
+  - ui.exist:   { text: "已登录" }
+  - perf.launch: { coldMaxMs: 1500 }
