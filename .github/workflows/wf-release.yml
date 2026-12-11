@@ -1,0 +1,35 @@
+name: wf-release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 安装依赖
+        run: npm ci
+      - name: 端到端（发布前必须绿）
+        run: npm run e2e
+      - name: manifest
+        run: npm run manifest
+      - name: 打包（源码 + 语义表 + 文档 + manifest）
+        run: |
+          tar -czf android-test-mcp-${{ github.ref_name }}.tar.gz \
+            bridge agent console schemas cases tools docs manifest README.md package.json
+          sha256sum android-test-mcp-${{ github.ref_name }}.tar.gz > android-test-mcp-${{ github.ref_name }}.sha256
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            android-test-mcp-${{ github.ref_name }}.tar.gz
+            android-test-mcp-${{ github.ref_name }}.sha256
+            manifest/manifest.json
+          body: |
+            零依赖构建产物：bridge / agent / console / schemas / manifest。
+            壳 APK 与 rootfs 不在本流水线内（见 docs/roadmap.md）。
