@@ -17,4 +17,15 @@ jobs:
           echo "=== modules ==="; lsmod 2>/dev/null | grep -i binder || echo "no binder module loaded"
           echo "=== modprobe ==="; sudo modprobe binder_linux 2>&1 && echo "modprobe OK" || echo "modprobe FAILED"
           echo "=== after modprobe ==="; lsmod 2>/dev/null | grep -i binder || echo "still no binder"
-          echo "=== apt candidates ==="; apt-cache policy waydroid lxc 2>&1 | head -20
+          echo "=== binderfs mount ==="
+          sudo mkdir -p /dev/binderfs
+          sudo mount -t binder binder /dev/binderfs 2>&1 && echo "mount OK" || echo "mount FAILED"
+          ls -l /dev/binderfs 2>&1 | head
+          echo "=== apt candidates ==="
+          sudo apt-get update -qq 2>&1 | tail -2
+          apt-cache policy waydroid 2>&1 | head -8
+          apt-cache policy lxc 2>&1 | head -5
+          echo "=== snap ==="; command -v snap || echo "no snap"
+          echo "=== waydroid repo reachability ==="
+          curl -fsSL --max-time 10 https://repo.waydro.id/ -o /dev/null && echo "repo reachable" || echo "repo unreachable"
+
