@@ -1,0 +1,18 @@
+// Preserve the upstream project's dependency versions using archived JCenter artifacts.
+// This script only configures repository resolution; it does not rewrite vendor sources.
+gradle.projectsLoaded {
+    rootProject.allprojects {
+        buildscript {
+            repositories {
+                maven { url 'https://maven.aliyun.com/repository/google' }
+                maven { url 'https://maven.aliyun.com/repository/jcenter' }
+                mavenCentral()
+            }
+        }
+        repositories {
+            maven { url 'https://maven.aliyun.com/repository/google' }
+            maven { url 'https://maven.aliyun.com/repository/jcenter' }
+            mavenCentral()
+        }
+    }
+}
