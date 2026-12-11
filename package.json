@@ -15,7 +15,8 @@
     "probe": "node tools/probe.mjs",
     "manifest": "node tools/gen-manifest.mjs",
     "test": "node bridge/test/unit.mjs && node bridge/test/e2e.mjs",
-    "install:local": "npm install --no-bin-links --no-audit --no-fund"
+    "install:local": "npm install --no-bin-links --no-audit --no-fund",
+    "logs": "tail -n 100 reports/logs/dev-$(date +%F).log 2>/dev/null || echo \"今天还没有日志，先 npm run dev\""
   },
   "engines": {
     "node": ">=18"
