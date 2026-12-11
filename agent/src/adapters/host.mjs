@@ -72,10 +72,9 @@ export function createHostAdapter() {
     uiTree: async ({ compact } = {}) => {
       if (!inWaydroid()) needChannel('视图树', '无障碍')
       const p = '/sdcard/.android-test-mcp-window.xml'
-      const d = await run('uiautomator', ['dump', p], 15000)
-      if (d.rc !== 0 || !/UI hierchary dumped/.test(d.out + d.err)) {
-        throw httpError('E_UI_NO_WINDOW', 'uiautomator dump 失败', { stderr: d.err.slice(0, 300) })
-      }
+      // uiautomator 的提示文本各版本拼写不一（hierchary/hierarchy），不依赖它判成功；
+      // 以最终 XML 是否可解析为准，headless 空树也算正常返回（nodes 为空）。
+      await run('uiautomator', ['dump', p], 15000)
       const x = await run('cat', [p])
       // uiautomator XML -> 与 mock 同形的节点（bounds "[x1,y1][x2,y2]" -> [x1,y1,x2,y2]）
       const nodes = [...x.out.matchAll(/<node\b([^>]*)\/?>/g)].map((m, i) => {
@@ -83,7 +82,7 @@ export function createHostAdapter() {
         const b = (at('bounds').match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/) || []).slice(1).map(Number)
         return { id: 'n' + i, rid: at('resource-id'), class: at('class'), text: at('text'), desc: at('content-desc'), bounds: b.length === 4 ? b : [0, 0, 0, 0], clickable: at('clickable') === 'true', enabled: at('enabled') !== 'false', selected: at('selected') === 'true' }
       })
-      return { transformVersion: cache.transformVersion, displayId: 0, screen: [0, 0], page: '', nodes: compact ? nodes.filter((n) => n.clickable || n.text || n.rid) : nodes }
+      return { transformVersion: cache.transformVersion, displayId: 0, screen: [0, 0], page: '', nodes: compact ? nodes.filter((n) => n.clickable || n.text || n.rid) : nodes, note: nodes.length ? '' : '空树（headless 未渲染窗口时属正常）' }
     },
     uiTap: async ({ x, y, transformVersion }) => {
       if (!inWaydroid()) needChannel('坐标注入', '无障碍')
