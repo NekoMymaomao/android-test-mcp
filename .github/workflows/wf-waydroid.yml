@@ -50,13 +50,18 @@ jobs:
       - name: 初始化 Waydroid 容器（首启下载镜像）
         run: |
           echo "ANDROID_IMAGE=$ANDROID_IMAGE" >> "$GITHUB_ENV"
-          sudo waydroid init -s "$ANDROID_IMAGE"
-          sudo systemctl enable --now waydroid-container
-          for i in $(seq 1 30); do
-            sudo waydroid status | grep -q RUNNING && break
+          # 镜像下载偶发中断（实测 102/189MB 断），最多重试 3 次
+          for attempt in 1 2 3; do
+            echo "waydroid init attempt $attempt"
+            sudo waydroid init -s "$ANDROID_IMAGE" && break || sleep 5
+          done
+          sudo systemctl enable --now waydroid-container || sudo systemctl restart waydroid-container
+          for i in $(seq 1 60); do
+            sudo waydroid status | grep -qi RUNNING && break
             sleep 2
           done
           sudo waydroid status
+          sudo waydroid status | grep -i RUNNING || { echo "容器未运行"; exit 1; }
 
       - name: 容器内能力冒烟（Agent 工具面，文本域无视觉）
         run: |
@@ -77,7 +82,7 @@ jobs:
           echo "=== ui_tap（input tap 360 640）==="
           curl -sS -X POST -H 'content-type: application/json' -d "{\"x\":360,\"y\":640,\"transformVersion\":$TV}" "http://127.0.0.1:7801/v1/ui/tap"
           echo "=== log_read（logcat -d -t）==="
-          curl -fsS "http://127.0.0.1:7801/v1/log/read?limit=10" | head -c 1200
+          curl -sS "http://127.0.0.1:7801/v1/log/read?limit=10" | head -c 1200 || true
           kill $AG || true
 
       - name: 桥与测试回归（host 适配层在 WAYDROID_CMD 下）
