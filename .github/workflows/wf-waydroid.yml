@@ -50,7 +50,8 @@ jobs:
       - name: 初始化 Waydroid 容器（OTA API + curl 分段续传）
         run: |
           IMG=/usr/share/waydroid-extra/images
-          sudo mkdir -p "$IMG"
+          LIVE=/var/lib/waydroid/images
+          sudo mkdir -p "$IMG" "$LIVE"
           sudo mkdir -p /tmp/waydroid-cache
           # Actions cache：命中则跳过 1GB 下载
           if [ -f /tmp/waydroid-cache/system.zip ] && [ -f /tmp/waydroid-cache/vendor.zip ]; then
@@ -71,17 +72,16 @@ jobs:
             ZIP="/tmp/waydroid-$CH.zip"
             # SourceForge 拒绝 Range 分段（aria2c 403），改用 curl 单连接+断点续传；
             # --speed-limit/--speed-time 容忍链路慢速，--retry 自动续传。
-            for attempt in 1 2 3 4 5 6 7 8; do
-              curl -L --http1.1 --retry 5 --retry-all-errors --retry-delay 2 \
-                --connect-timeout 30 --speed-time 120 --speed-limit 10240 \
-                -C - -o "$ZIP" "$URL" && break || echo "retry $attempt"
-              sleep 3
-            done
+            # runner 在美国西部，SourceForge 直链很快（实测 847MB+181MB 约 20 秒）；
+            # 简单 curl 即可，sha256 校验兜底。
+            curl -L --retry 3 -o "$ZIP" "$URL"
             GOT=$(sha256sum "$ZIP" | cut -d" " -f1)
             echo "$CH sha256 got=$GOT expect=$HASH"
             [ "$GOT" = "$HASH" ] || { echo "$CH 镜像哈希不符"; exit 1; }
             sudo unzip -o -q "$ZIP" -d "$IMG"
+            sudo unzip -o -q "$ZIP" -d "$LIVE"
           done
+          echo "=== live images ==="; sudo ls -lh "$LIVE"
           sudo cp /tmp/waydroid-*.zip /tmp/waydroid-cache/ || true
           fi
           ls -lh "$IMG"
@@ -92,11 +92,16 @@ jobs:
           sudo ls -lh /var/lib/waydroid/rootfs/ 2>&1 | head -5
           echo "=== waydroid log ==="; sudo waydroid log -n 60 2>&1 | tail -40 || true
           echo "=== container journal ==="; sudo journalctl -u waydroid-container --no-pager -n 80 2>&1 | tail -40 || true
-          sudo systemctl enable --now waydroid-container || sudo systemctl restart waydroid-container
+          sudo systemctl enable waydroid-container
+          sudo systemctl restart waydroid-container
+          sleep 3
+          # 显式启动 session（CI 无图形会话，waydroid session start 会拉起容器）
+          nohup sudo waydroid session start > /tmp/waydroid-session.log 2>&1 &
           for i in $(seq 1 60); do
             sudo waydroid status | grep -qi RUNNING && break
             sleep 2
           done
+          echo "=== session log ==="; cat /tmp/waydroid-session.log | tail -20 || true
           sudo waydroid status
           sudo waydroid status | grep -qi RUNNING || { echo "容器未运行"; exit 1; }
 
