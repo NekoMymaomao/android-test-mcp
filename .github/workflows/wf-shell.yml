@@ -28,14 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # SDK cmdline-tools 需要 JDK 17+；旧 Gradle 插件需要 JDK 8，两个都装
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+      # 先 8 后 17：SDK 步骤拿到 JDK17（sdkmanager 16 必须 17），Gradle 步骤再显式切回 8
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Node 侧冒烟（先保证桥与测试仍绿）
         run: |
@@ -69,6 +70,8 @@ jobs:
 
       - name: 构建壳 APK（debug 冒烟；签名版需 Secrets）
         working-directory: shell/vendor/VirtualApp/VirtualApp
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_8_X64 }}
         run: |
           echo "Gradle JAVA_HOME=$JAVA_HOME"
           java -version 2>&1 | head -1
