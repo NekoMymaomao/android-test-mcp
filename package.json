@@ -1,0 +1,27 @@
+{
+  "name": "android-test-mcp",
+  "private": true,
+  "version": "0.8.0",
+  "type": "module",
+  "description": "轻量 MCP Android 测试工具（游戏空间/虚拟机思路）：宿主 Agent + 虚拟屏 + 无视觉 UI 闭环 + 零构建控制台",
+  "scripts": {
+    "e2e": "node bridge/test/e2e.mjs",
+    "dev": "node tools/dev.mjs",
+    "dev:host": "node tools/dev.mjs --host",
+    "agent": "node agent/src/agent.mjs --mock --port 7801",
+    "agent:host": "node agent/src/agent.mjs --host --port 7801",
+    "console": "node bridge/src/http.mjs --port 7800",
+    "mcp": "node bridge/src/server.mjs",
+    "probe": "node tools/probe.mjs",
+    "manifest": "node tools/gen-manifest.mjs",
+    "test": "node bridge/test/unit.mjs && node bridge/test/e2e.mjs",
+    "install:local": "npm install --no-bin-links --no-audit --no-fund"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "js-yaml": "^5.5.0"
+  }
+}
