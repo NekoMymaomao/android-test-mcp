@@ -113,7 +113,7 @@ public final class LogRing {
 
     private static JSONArray logcatPid(int limit, long after) {
         JSONArray arr = new JSONArray();
-        Process p = null;
+        java.lang.Process p = null;
         try {
             // 只读本进程 pid 的日志，应用域允许；失败则静默返回空（内存缓冲仍可用）
             p = Runtime.getRuntime().exec(new String[]{

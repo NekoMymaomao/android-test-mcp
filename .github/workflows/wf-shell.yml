@@ -43,17 +43,15 @@ jobs:
           npm ci
           npm run test
 
-      - name: 安装 SDK 26 / build-tools 26.0.2（runner 预装 SDK，JDK17 跑 sdkmanager）
+      - name: 安装 SDK 26 / build-tools 26.0.2 / NDK r16b
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_17_X64 }}
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          echo "ANDROID_HOME=$ANDROID_HOME"
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-26" "build-tools;26.0.2"
-          echo "sdk install done"
-          ls "$ANDROID_HOME/build-tools/26.0.2" | head -3
+          sdkmanager "platforms;android-26" "build-tools;26.0.2" "ndk;16.1.4479499"
+          test -x "$ANDROID_HOME/ndk/16.1.4479499/ndk-build"
 
       - name: 拉取 VirtualApp 引擎（上游现成项目，不自研）
         run: |
@@ -70,20 +68,24 @@ jobs:
         working-directory: shell/vendor/VirtualApp/VirtualApp
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_8_X64 }}
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/16.1.4479499
         run: |
-          echo "Gradle JAVA_HOME=$JAVA_HOME"
-          java -version 2>&1 | head -1
+          export PATH="$JAVA_HOME/bin:$PATH"
+          printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_NDK_HOME" > local.properties
+          java -version
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
       - name: 收集产物与 SHA256
         run: |
-          APK=$(find shell/vendor/VirtualApp/VirtualApp -name '*.apk' -type f | head -1)
-          test -n "$APK" || { echo "未产出 APK"; exit 1; }
+          APK=shell/vendor/VirtualApp/VirtualApp/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/26.0.2/aapt" dump badging "$APK" | tee shell-apk-badging.txt
+          "$ANDROID_HOME/build-tools/26.0.2/apksigner" verify --verbose "$APK" | tee shell-apk-signature.txt
           ver="${GITHUB_REF_NAME:-dispatch}-${GITHUB_SHA::7}"
-          cp "$APK" "shell-${ver}-arm64.apk"
-          sha256sum "shell-${ver}-arm64.apk" > "shell-${ver}-arm64.sha256"
-          cat "shell-${ver}-arm64.sha256" >> "$GITHUB_STEP_SUMMARY"
+          cp "$APK" "shell-${ver}-armeabi-v7a-x86.apk"
+          sha256sum "shell-${ver}-armeabi-v7a-x86.apk" > "shell-${ver}-armeabi-v7a-x86.sha256"
+          cat "shell-${ver}-armeabi-v7a-x86.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -91,4 +93,5 @@ jobs:
           path: |
             shell-*.apk
             shell-*.sha256
+            shell-apk-*.txt
           retention-days: 30
