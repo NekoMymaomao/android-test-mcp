@@ -7,7 +7,7 @@
 - 构建入口：`.github/workflows/wf-shell.yml`，手动触发 `wf-shell`。
 - 工具链：SDK 26、build-tools 26.0.2、NDK r16b、Gradle 4.1；JDK 17 安装 SDK，JDK 8 编译。
 - 产物位置：Actions 运行记录的 `shell-apk` artifact，包含 APK、SHA256、包信息及签名检查结果。
-- 原生库架构：上游配置为 `armeabi-v7a`、`x86`，不含 `arm64-v8a`。
+- 原生库架构：构建产物包含 `armeabi`、`armeabi-v7a`、`x86`，不含 `arm64-v8a`。
 - 安装与运行兼容性须在目标设备单独检查，构建成功不代表支持当前 Android 版本。
 
 `patch.sh` 将 `TestAgent.java`、`LogRing.java` 拷入上游工程，并在 `VApp.onCreate` 注入一次初始化调用。
