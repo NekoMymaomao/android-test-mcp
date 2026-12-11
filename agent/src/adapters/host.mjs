@@ -4,13 +4,22 @@ import { execFile } from 'node:child_process'
 import { httpError } from './mock.mjs'
 
 const ANDROID_PATH = '/system/bin:/system/xbin'
-const run = (bin, args, timeout = 8000) =>
-  new Promise((res) => {
-    execFile(bin, args, { timeout, maxBuffer: 1 << 20, env: { ...process.env, PATH: ANDROID_PATH } }, (e, stdout, stderr) => {
+// Waydroid 模式：CI Linux runner 上设 WAYDROID_CMD="sudo waydroid shell"，
+// 所有 Android 命令经容器内 shell 执行（容器内 binder 完整，pm/am/input/uiautomator 可用）。
+// 未设时保持原应用域行为（只读面 + 如实降级）。
+const WAYDROID_CMD = (process.env.WAYDROID_CMD || '').trim()
+const wayParts = WAYDROID_CMD ? WAYDROID_CMD.split(/\s+/) : null
+const run = (bin, args, timeout = 8000) => {
+  const [cmd, prefix] = wayParts ? [wayParts[0], wayParts.slice(1)] : [bin, []]
+  const fullArgs = wayParts ? [...prefix, bin, ...args] : args
+  return new Promise((res) => {
+    execFile(cmd, fullArgs, { timeout, maxBuffer: 1 << 20, env: { ...process.env, PATH: wayParts ? process.env.PATH : ANDROID_PATH } }, (e, stdout, stderr) => {
       const rc = e ? (typeof e.code === 'number' ? e.code : 1) : 0
       res({ rc, out: String(stdout || '').trim(), err: String(stderr || '').trim() })
     })
   })
+}
+const inWaydroid = () => !!WAYDROID_CMD
 
 const needChannel = (what, need) => {
   throw httpError('E_CHANNEL_UNAVAILABLE', `${what} 需要${need}通道，当前未就绪`, {
@@ -20,25 +29,26 @@ const needChannel = (what, need) => {
 
 export function createHostAdapter() {
   const cache = { transformVersion: 1, sdk: null }
-  return {
+  const host = {}
+  Object.assign(host, {
     transformVersion: () => cache.transformVersion,
     envStatus: async () => {
       const pkgs = await run('/system/bin/cmd', ['package', 'list', 'packages'])
       return {
         state: pkgs.rc === 0 ? 'running' : 'degraded',
-        form: 'C',
-        formLabel: '宿主直连（应用域只读通道可用，注入面待通道）',
+        form: inWaydroid() ? 'waydroid' : 'C',
+        formLabel: inWaydroid() ? 'Waydroid 容器（CI Linux runner，容器内 binder 完整）' : '宿主直连（应用域只读通道可用，注入面待通道）',
         rootfsVersion: 'none',
-        capabilitySet: ['pkg:list', 'am:start', 'binder:open'],
-        degraded: ['input:无 INJECT_EVENTS', 'screen:无 READ_FRAME_BUFFER', 'ui-tree:需无障碍', 'privileged-shell:需 Shizuku'],
+        capabilitySet: ['pkg:list', 'am:start', 'binder:open', ...(inWaydroid() ? ['input:inject', 'ui-tree:uiautomator', 'log:logcat'] : [])],
+        degraded: inWaydroid() ? [] : ['input:无 INJECT_EVENTS', 'screen:无 READ_FRAME_BUFFER', 'ui-tree:需无障碍', 'privileged-shell:需 Shizuku'],
       }
     },
     deviceInfo: async () => {
       const sdk = await run('getprop', ['ro.build.version.sdk'])
       const abi = await run('getprop', ['ro.product.cpu.abi'])
       cache.sdk = sdk.out
-      return { sdk: Number(sdk.out || 0), abi: abi.out, model: 'host', displayId: 0, transformVersion: cache.transformVersion,
-        channels: { accessibility: 'absent', shizuku: 'absent', appDomainCmd: 'ready' } }
+      return { sdk: Number(sdk.out || 0), abi: abi.out, model: inWaydroid() ? 'waydroid' : 'host', displayId: 0, transformVersion: cache.transformVersion,
+        channels: { accessibility: inWaydroid() ? 'waydroid-shell' : 'absent', shizuku: 'absent', appDomainCmd: 'ready' } }
     },
     appState: async ({ pkg }) => {
       const list = await run('/system/bin/cmd', ['package', 'list', 'packages'])
@@ -59,11 +69,42 @@ export function createHostAdapter() {
       const r = await run('/system/bin/pm', ['clear', pkg])
       return { pkg, cleared: /Success/.test(r.out), stderr: r.err.slice(0, 300) }
     },
-    uiTree: async () => needChannel('视图树', '无障碍'),
-    uiTap: async () => needChannel('坐标注入', '无障碍'),
-    uiInput: async () => needChannel('文本输入', '无障碍'),
-    uiSwipe: async () => needChannel('滑动', '无障碍'),
-    uiFind: async () => needChannel('选择器查询', '无障碍'),
+    uiTree: async ({ compact } = {}) => {
+      if (!inWaydroid()) needChannel('视图树', '无障碍')
+      const p = '/sdcard/.android-test-mcp-window.xml'
+      const d = await run('uiautomator', ['dump', p], 15000)
+      if (d.rc !== 0 || !/UI hierchary dumped/.test(d.out + d.err)) {
+        throw httpError('E_UI_NO_WINDOW', 'uiautomator dump 失败', { stderr: d.err.slice(0, 300) })
+      }
+      const x = await run('cat', [p])
+      // uiautomator XML -> 与 mock 同形的节点（bounds "[x1,y1][x2,y2]" -> [x1,y1,x2,y2]）
+      const nodes = [...x.out.matchAll(/<node\b([^>]*)\/?>/g)].map((m, i) => {
+        const at = (k) => (m[1].match(new RegExp(k + '="([^"]*)"')) || [])[1] || ''
+        const b = (at('bounds').match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/) || []).slice(1).map(Number)
+        return { id: 'n' + i, rid: at('resource-id'), class: at('class'), text: at('text'), desc: at('content-desc'), bounds: b.length === 4 ? b : [0, 0, 0, 0], clickable: at('clickable') === 'true', enabled: at('enabled') !== 'false', selected: at('selected') === 'true' }
+      })
+      return { transformVersion: cache.transformVersion, displayId: 0, screen: [0, 0], page: '', nodes: compact ? nodes.filter((n) => n.clickable || n.text || n.rid) : nodes }
+    },
+    uiTap: async ({ x, y, transformVersion }) => {
+      if (!inWaydroid()) needChannel('坐标注入', '无障碍')
+      if (transformVersion !== cache.transformVersion) throw httpError('E_UI_TRANSFORM_STALE', 'transformVersion 已过期', { expected: cache.transformVersion, got: transformVersion })
+      const r = await run('input', ['tap', String(x), String(y)])
+      return { hit: { x, y }, delivered: r.rc === 0, transformVersion: cache.transformVersion, stderr: r.err.slice(0, 200) }
+    },
+    uiInput: async ({ text, rid }) => {
+      if (!inWaydroid()) needChannel('文本输入', '无障碍')
+      const r = await run('input', ['text', String(text).replace(/\s/g, '%s')])
+      return { rid: rid || null, text, delivered: r.rc === 0, verified: false, stderr: r.err.slice(0, 200) }
+    },
+    uiSwipe: async ({ x1, y1, x2, y2, durationMs = 300 }) => {
+      if (!inWaydroid()) needChannel('滑动', '无障碍')
+      const r = await run('input', ['swipe', String(x1), String(y1), String(x2), String(y2), String(durationMs)])
+      return { delivered: r.rc === 0, stderr: r.err.slice(0, 200) }
+    },
+    uiFind: async (q) => {
+      const t = await host.uiTree({ compact: false })
+      return { matches: t.nodes.filter((n) => (q.rid ? n.rid === q.rid : true) && (q.text ? n.text === q.text : true) && (q.class ? n.class === q.class : true)) }
+    },
     logRead: async () => {
       // 应用域可读自己的日志缓冲区；第三方 app 日志需 shell/Shizuku
       const r = await run('/system/bin/logcat', ['-d', '-t', '50'])
@@ -123,5 +164,6 @@ export function createHostAdapter() {
     dismissPopup: async () => needChannel('弹窗处置', 'Shizuku'),
     deviceState: async () => needChannel('虚拟设备状态注入', 'Shizuku'),
     deviceSet: async () => needChannel('虚拟设备状态注入', 'Shizuku'),
-  }
+  })
+  return host
 }
