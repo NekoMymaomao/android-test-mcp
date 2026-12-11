@@ -24,9 +24,11 @@ env:
 
 jobs:
   build-shell:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+      - name: 安装旧 NDK 运行库
+        run: sudo apt-get update && sudo apt-get install -y libncurses5 libtinfo5
       # SDK cmdline-tools 需要 JDK 17+；旧 Gradle 插件需要 JDK 8，两个都装
       # 先 8 后 17：SDK 步骤拿到 JDK17（sdkmanager 16 必须 17），Gradle 步骤再显式切回 8
       - uses: actions/setup-java@v4
