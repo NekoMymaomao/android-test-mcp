@@ -34,6 +34,7 @@ public final class TestAgent {
 
     /** 在 VApp.onCreate 里调用：用标准生命周期回调追踪被测 app 的顶层 Activity。 */
     public static void init(Application app) {
+        LogRing.init();
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity a, Bundle b) { sTop = a; }
             @Override public void onActivityStarted(Activity a) { sTop = a; }
@@ -125,8 +126,15 @@ public final class TestAgent {
                     break;
                 }
                 case "log_read": {
-                    r.put("note", "logcat -d 由 Node Agent 侧读取（同进程 pid）");
-                    r.put("pid", android.os.Process.myPid());
+                    return LogRing.read(a.optString("cursor", "0"), a.optInt("limit", 50)).toString();
+                }
+                case "log_push": {
+                    LogRing.push(a.optString("level", "I"), a.optString("tag", "VA"), a.optString("msg", ""));
+                    r.put("pushed", true);
+                    break;
+                }
+                case "crash_list": {
+                    r.put("crashes", LogRing.crashes());
                     break;
                 }
                 default:
