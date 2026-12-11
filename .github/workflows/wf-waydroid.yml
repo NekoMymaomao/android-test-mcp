@@ -24,6 +24,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装 Node 依赖
+        run: npm ci
 
       - name: 内核准备（binder 驱动 + binderfs）
         run: |
@@ -58,7 +64,9 @@ jobs:
           # 起真机 Agent（host 适配层读 WAYDROID_CMD，把命令送进容器）
           node agent/src/agent.mjs --host --port 7801 > agent.log 2>&1 &
           AG=$!
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7801/v1/health && break || sleep 1; done
+          OK=0
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7801/v1/health && { OK=1; break; } || sleep 1; done
+          if [ "$OK" = 0 ]; then echo "=== agent.log ==="; cat agent.log; exit 1; fi
           echo "=== app_state（pm list）==="
           curl -fsS "http://127.0.0.1:7801/v1/app/state?pkg=com.android.settings"
           echo "=== ui_dump（uiautomator dump -> 节点树）==="
@@ -70,12 +78,9 @@ jobs:
           curl -fsS "http://127.0.0.1:7801/v1/log/read?limit=10" | head -c 1200
           kill $AG || true
 
-      - name: 接我们的 Agent（Bridge → Waydroid shell 适配层）
+      - name: 桥与测试回归（host 适配层在 WAYDROID_CMD 下）
         run: |
-          npm ci
-          # host 适配层读 WAYDROID_CMD 前缀，把 shell 命令送进容器；
-          # 不存在时按现有能力返回 E_CHANNEL_UNAVAILABLE（不假装能调）。
-          echo "WAYDROID_CMD=sudo waydroid shell" >> "$GITHUB_ENV"
+          export WAYDROID_CMD="sudo waydroid shell"
           npm run test
 
       - name: 归档日志与证据
