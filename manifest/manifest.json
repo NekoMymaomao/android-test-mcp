@@ -1,0 +1,34 @@
+{
+  "manifestSchemaVersion": 1,
+  "toolsetVersion": "0.8.0",
+  "generatedAt": "2026-12-11T10:32:46.491Z",
+  "buildId": "local",
+  "toolCount": 53,
+  "artifacts": [
+    {
+      "component": "bridge",
+      "version": "0.8.0",
+      "path": "bridge/src/server.mjs",
+      "sha256": "8b5da4c06b0e19d42a86b890fe6f24ec1b9ebf88df232b33674dc10ceb52bad7"
+    },
+    {
+      "component": "agent",
+      "version": "0.8.0",
+      "path": "agent/src/agent.mjs",
+      "sha256": "fbcbe7453c8bb2413857870fa250331ed4e6dd2e39a00d00472e6dcefea2063c"
+    },
+    {
+      "component": "console",
+      "version": "0.8.0",
+      "path": "console/index.html",
+      "sha256": "ae441d1e7bdc75cdfc53a8b56fa9c7e17eb2b7cf4b1c1dfad4227e47b8196152"
+    },
+    {
+      "component": "tools-schema",
+      "version": "0.8.0",
+      "path": "schemas/tools.json",
+      "sha256": "163074cfcbaee016362569bf94cd20f7759f6464991748736cfc43bb83e59d1f"
+    }
+  ],
+  "note": "壳 APK 未纳入：本机零编译（评审 F1/F2 已否定容器内运行），壳 APK 由后续 CI 用 Android SDK 产出后再登记。"
+}
