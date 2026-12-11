@@ -47,7 +47,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq waydroid
 
-      - name: 初始化 Waydroid 容器（OTA API + aria2c 多线程下载）
+      - name: 初始化 Waydroid 容器（OTA API + curl 分段续传）
         run: |
           IMG=/usr/share/waydroid-extra/images
           sudo mkdir -p "$IMG"
@@ -69,12 +69,14 @@ jobs:
             HASH=$(echo "$JSON" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s).response;const r=a.reduce((x,y)=>(+y.datetime>+x.datetime)?y:x);console.log(r.id)})')
             echo "$CH url=$URL"
             ZIP="/tmp/waydroid-$CH.zip"
-            DIR="/tmp/waydroid-dl-$CH"
-            mkdir -p "$DIR"
-            # aria2c 多线程分段下载（GitHub runner 自带）：16 连接，自动重试+断点续传
-            aria2c -x 16 -s 16 -k 1M --continue=true --max-tries=5 --retry-wait=3 \
-              --dir="$DIR" --out="$(basename "$URL")" "$URL"
-            cp "$DIR"/* "$ZIP"
+            # SourceForge 拒绝 Range 分段（aria2c 403），改用 curl 单连接+断点续传；
+            # --speed-limit/--speed-time 容忍链路慢速，--retry 自动续传。
+            for attempt in 1 2 3 4 5 6 7 8; do
+              curl -L --http1.1 --retry 5 --retry-all-errors --retry-delay 2 \
+                --connect-timeout 30 --speed-time 120 --speed-limit 10240 \
+                -C - -o "$ZIP" "$URL" && break || echo "retry $attempt"
+              sleep 3
+            done
             GOT=$(sha256sum "$ZIP" | cut -d" " -f1)
             echo "$CH sha256 got=$GOT expect=$HASH"
             [ "$GOT" = "$HASH" ] || { echo "$CH 镜像哈希不符"; exit 1; }
