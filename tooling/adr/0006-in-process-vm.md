@@ -26,7 +26,7 @@
 
 ## 后果
 - 收益：用户侧零开关——不用开无障碍、不用连 Shizuku；测试闭环全部发生在壳进程内。
-- 代价：壳 App 必须编译（本机工具链：openjdk-17/aapt/apksigner 走 apt，d8 用 jar；首次安装要用户点一次「安装」——这是唯一需要用户的动作）。
+- 代价：壳 App 必须编译——全部交给 GitHub Actions（`wf-shell.yml`：clone asLody/VirtualApp 现成 Gradle 工程 + 注入测试插件 + `./gradlew assembleRelease`），本机零编译；首次安装要用户点一次「安装」——这是唯一需要用户的动作。
 - 边界：进程内虚拟化对带 native 强校验/多进程的 app 覆盖不全，roadmap 里如实列。
 
 ## 备选与否决
