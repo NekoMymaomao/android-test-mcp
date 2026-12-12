@@ -30,8 +30,8 @@ def apply(root):
 
     replace('app/build.gradle', "    implementation project(':Bcore')",
             "    implementation project(':Bcore')\n    implementation 'org.nanohttpd:nanohttpd:2.3.1'")
-    replace('build.gradle', 'versionCode = 460', 'versionCode = 461')
-    replace('build.gradle', 'versionName = "4.7.1"', 'versionName = "4.7.1-test1"')
+    replace('build.gradle', 'versionCode = 460', 'versionCode = 462')
+    replace('build.gradle', 'versionName = "4.7.1"', 'versionName = "4.7.1-test2"')
     replace(JAVA + 'app/App.kt', '            AppManager.doOnCreate(mContext)',
             '            AppManager.doOnCreate(mContext)\n'
             '            com.onebitmonochrome.blacksbbox.testagent.TestRuntime.init(this)')

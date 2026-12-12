@@ -39,18 +39,26 @@ export class AgentClient {
         signal: AbortSignal.timeout(timeout),
       })
     } catch (err) {
+      if (method !== 'GET') throw new AgentError('E_RESULT_UNKNOWN', `Agent 动作结果不明：${err.message}；禁止自动重放`, { base: this.base, automaticReplay: false })
       throw new AgentError('E_AGENT_UNREACHABLE', `Agent 不可达：${err.message}`, { base: this.base })
     }
-    const text = await res.text()
+    let text
+    try { text = await res.text() }
+    catch (err) {
+      throw new AgentError(method === 'GET' ? 'E_AGENT_BAD_ENVELOPE' : 'E_RESULT_UNKNOWN', `Agent 响应未读完：${err.message}`, { automaticReplay: false })
+    }
     let env
     try {
       env = JSON.parse(text)
     } catch {
-      throw new AgentError('E_AGENT_BAD_ENVELOPE', `响应不是 JSON（HTTP ${res.status}）`, { sample: text.slice(0, 200) })
+      throw new AgentError(method === 'GET' ? 'E_AGENT_BAD_ENVELOPE' : 'E_RESULT_UNKNOWN', `响应不是 JSON（HTTP ${res.status}）`, { sample: text.slice(0, 200), automaticReplay: false })
     }
-    if (!env || env.ok !== true) {
-      const e = (env && env.error) || {}
-      throw new AgentError(e.code || 'E_AGENT_ERROR', e.message || `HTTP ${res.status}`, e.details)
+    if (!env || (env.ok !== true && env.ok !== false) || (env.ok === false && !env.error?.code)) {
+      throw new AgentError(method === 'GET' ? 'E_AGENT_BAD_ENVELOPE' : 'E_RESULT_UNKNOWN', `Agent 响应缺少执行结果（HTTP ${res.status}）`, { automaticReplay: false })
+    }
+    if (env.ok === false) {
+      const e = env.error
+      throw new AgentError(e.code, e.message || `HTTP ${res.status}`, e.details)
     }
     return env.data
   }

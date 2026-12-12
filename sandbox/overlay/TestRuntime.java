@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.core.system.pm.IBPackageManagerService;
 import top.niunaijun.blackbox.entity.pm.InstallResult;
 
 /** App-side adapter only; all package operations use the original BlackBox core. */
@@ -187,12 +188,14 @@ public final class TestRuntime {
                 data.put("sdk", android.os.Build.VERSION.SDK_INT).put("abi", android.os.Build.SUPPORTED_ABIS[0]);
                 data.put("model", android.os.Build.MODEL).put("processBits", android.os.Build.VERSION.SDK_INT >= 23 ? (Process.is64Bit() ? 64 : 32) : JSONObject.NULL);
             } else if ("GET".equals(method) && "/v1/app/list".equals(path)) {
+                List<android.content.pm.PackageInfo> installed = packageService().getInstalledPackages(0, user);
+                if (installed == null) return failure("E_ENGINE_UNAVAILABLE", "Package service returned no result");
                 JSONArray apps = new JSONArray();
-                for (android.content.pm.PackageInfo info : core.getInstalledPackages(0, user)) apps.put(info.packageName);
+                for (android.content.pm.PackageInfo info : installed) apps.put(info.packageName);
                 data.put("packages", apps).put("userId", user);
             } else if ("GET".equals(method) && "/v1/app/state".equals(path)) {
                 String pkg = required(args, "pkg");
-                data.put("pkg", pkg).put("installed", core.isInstalled(pkg, user));
+                data.put("pkg", pkg).put("installed", packageService().isInstalled(pkg, user));
                 synchronized (TestRuntime.class) {
                     data.put("foreground", foreground != null && foreground.user == user && pkg.equals(foreground.pkg));
                     data.put("state", data.getBoolean("foreground") ? "foreground" : "unknown");
@@ -205,11 +208,11 @@ public final class TestRuntime {
                 data.put("pkg", result.packageName).put("installed", true);
             } else if ("POST".equals(method) && "/v1/app/launch".equals(path)) {
                 String pkg = required(args, "pkg");
-                if (!core.isInstalled(pkg, user)) return failure("E_NOT_INSTALLED", "Package is not installed in the sandbox");
+                if (!packageService().isInstalled(pkg, user)) return failure("E_NOT_INSTALLED", "Package is not installed in the sandbox");
                 if (!core.launchApk(pkg, user)) return failure("E_LAUNCH", "BlackBox rejected launch");
                 data.put("pkg", pkg).put("state", "launch_requested").put("verified", false);
             } else if ("POST".equals(method) && "/v1/app/stop".equals(path)) {
-                String pkg = required(args, "pkg"); core.stopPackage(pkg, user);
+                String pkg = required(args, "pkg"); packageService().stopPackage(pkg, user);
                 data.put("pkg", pkg).put("state", "stop_requested").put("verified", false);
             } else if (path.startsWith("/v1/ui/")) {
                 if (!("GET".equals(method) && (path.endsWith("/tree") || path.endsWith("/find")))
@@ -234,13 +237,17 @@ public final class TestRuntime {
                 if (target == null || !target.binder.isBinderAlive()) return failure("E_GUEST_UNAVAILABLE", "Open a sandbox application after enabling the test session");
                 JSONObject result = callGuest(target, path, guestArgs, requestToken);
                 synchronized (TestRuntime.class) {
-                    if (!authorized(requestToken) || foreground != target) return failure("E_UI_TRANSFORM_STALE", "Guest or test session changed during request");
+                    boolean contextCurrent = authorized(requestToken) && foreground == target;
+                    if (reading && !contextCurrent) return failure("E_UI_TRANSFORM_STALE", "Guest or test session changed during read");
                     if (result.optBoolean("ok")) {
                         JSONObject body = result.getJSONObject("data");
                         if (reading) {
                             treeGuest = target;
                             guestVersion = body.getLong("transformVersion");
                             publicVersion++;
+                        } else if (!contextCurrent) {
+                            // The action already returned: a lifecycle change cannot undo it.
+                            body.put("verified", false).put("contextChanged", true);
                         }
                         body.put("transformVersion", publicVersion);
                         body.put("pkg", target.pkg).put("userId", target.user);
@@ -252,7 +259,14 @@ public final class TestRuntime {
             } else return failure("E_UNAVAILABLE", "Interface is not implemented by this adapter");
             record(method + " " + path);
             return success(data);
-        } catch (Exception error) { return failure("E_TEST_AGENT", error.getMessage()); }
+        } catch (android.os.RemoteException error) { return failure("E_ENGINE_UNAVAILABLE", "BlackBox package service IPC failed"); }
+        catch (Exception error) { return failure("E_TEST_AGENT", error.getMessage()); }
+    }
+    private static IBPackageManagerService packageService() throws android.os.RemoteException {
+        IBPackageManagerService service = BlackBoxCore.getBPackageManager().getService();
+        IBinder binder = service == null ? null : service.asBinder();
+        if (binder == null || !binder.isBinderAlive()) throw new android.os.RemoteException("BlackBox package service is unavailable");
+        return service;
     }
     private static JSONObject callGuest(Guest guest, String path, JSONObject args, String requestToken) throws Exception {
         Future<JSONObject> future = ipc.submit(() -> {
@@ -267,15 +281,19 @@ public final class TestRuntime {
                 input.writeLong(SystemClock.elapsedRealtime() + 5000);
                 input.writeString(path);
                 input.writeString(args.toString());
-                if (!guest.binder.transact(IBinder.FIRST_CALL_TRANSACTION, input, output, 0)) throw new IllegalStateException("Guest control unavailable");
-                output.readException();
-                return new JSONObject(output.readString());
+                try {
+                    if (!guest.binder.transact(IBinder.FIRST_CALL_TRANSACTION, input, output, 0)) throw new IllegalStateException("Guest control unavailable");
+                    output.readException();
+                    return new JSONObject(output.readString());
+                } catch (Exception error) {
+                    return failure("E_RESULT_UNKNOWN", "Guest IPC failed after dispatch; do not automatically replay this action");
+                }
             } finally { input.recycle(); output.recycle(); }
         });
         try { return future.get(6, TimeUnit.SECONDS); }
         catch (java.util.concurrent.TimeoutException error) {
             future.cancel(false);
-            return failure("E_RESULT_UNKNOWN", "Guest did not return a result; inspect its state before retrying");
+            return failure("E_RESULT_UNKNOWN", "Guest did not return a result; do not automatically replay this action");
         }
     }
     static String required(JSONObject args, String name) throws Exception {
@@ -288,8 +306,11 @@ public final class TestRuntime {
         catch (Exception impossible) { throw new IllegalStateException(impossible); }
     }
     static JSONObject failure(String code, String message) {
-        try { return new JSONObject().put("ok", false).put("data", JSONObject.NULL)
-                .put("error", new JSONObject().put("code", code).put("message", message == null ? code : message)); }
+        try {
+            JSONObject error = new JSONObject().put("code", code).put("message", message == null ? code : message);
+            if ("E_RESULT_UNKNOWN".equals(code)) error.put("details", new JSONObject().put("automaticReplay", false));
+            return new JSONObject().put("ok", false).put("data", JSONObject.NULL).put("error", error);
+        }
         catch (Exception impossible) { throw new IllegalStateException(impossible); }
     }
     private static synchronized void record(String route) throws Exception {

@@ -30,7 +30,7 @@ for apk in apks:
     found = re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]+)', certificate)
     if found is None or found.group(1).lower() != expected:
         raise ValueError('Persistent certificate mismatch')
-    if "name='com.onebitmonochrome.blacksbbox'" not in badging or "versionCode='461'" not in badging:
+    if "name='com.onebitmonochrome.blacksbbox'" not in badging or "versionCode='462'" not in badging:
         raise ValueError('Adapted application id or version mismatch')
     with zipfile.ZipFile(apk) as contents:
         dex = b''.join(contents.read(n) for n in contents.namelist() if re.fullmatch(r'classes\d*\.dex', n))
@@ -49,7 +49,7 @@ with zipfile.ZipFile(output / 'blackbox-adapted-source.zip', 'x', zipfile.ZIP_DE
     for path in sorted(Path('sandbox').rglob('*')):
         if path.is_file() and not any(part in {'vendor', '__pycache__'} for part in path.relative_to('sandbox').parts):
             archive.write(path, 'adaptation/' + str(path.relative_to('sandbox')))
-metadata = {**lock, 'overlay': 'app-only-test-entry', 'version_code': 461,
+metadata = {**lock, 'overlay': 'app-only-test-entry', 'version_code': 462,
             'certificate_sha256': expected, 'core_source_unchanged': True,
             'device_validation': 'not_run',
             'apk_sha256': hashlib.sha256(apks[0].read_bytes()).hexdigest()}

@@ -76,7 +76,7 @@ final class GuestControl extends Binder {
             catch (java.util.concurrent.TimeoutException error) {
                 work.cancel(false);
                 main.removeCallbacks(work);
-                result = TestRuntime.failure("E_RESULT_UNKNOWN", "Guest UI did not complete; inspect state before retrying");
+                result = TestRuntime.failure("E_RESULT_UNKNOWN", "Guest UI did not complete; do not automatically replay this action");
             }
             if (result.toString().getBytes(StandardCharsets.UTF_8).length > 192 * 1024) {
                 result = TestRuntime.failure("E_TREE_TOO_LARGE", "Guest response exceeds bounded IPC size");
@@ -145,6 +145,7 @@ final class GuestControl extends Binder {
             MotionEvent up = MotionEvent.obtain(now, now + 1, MotionEvent.ACTION_UP, x, y, 0);
             boolean delivered;
             try { delivered = root.dispatchTouchEvent(down); delivered = root.dispatchTouchEvent(up) || delivered; }
+            catch (Exception error) { throw new UiFailure("E_RESULT_UNKNOWN", "Guest touch failed after dispatch; do not automatically replay this action"); }
             finally { down.recycle(); up.recycle(); }
             data.put("delivered", delivered).put("verified", false);
         } else if (path.endsWith("/input")) {
@@ -163,9 +164,13 @@ final class GuestControl extends Binder {
             if (!"replace".equals(mode) && !"append".equals(mode)) throw new IllegalArgumentException("Unknown input mode");
             if (text.length() > 8192) throw new IllegalArgumentException("Input too long");
             if ("append".equals(mode)) text = edit.getText().toString() + text;
-            edit.requestFocus();
-            edit.setText(text);
-            data.put("delivered", true).put("verified", text.contentEquals(edit.getText()));
+            try {
+                edit.requestFocus();
+                edit.setText(text);
+                data.put("delivered", true).put("verified", text.contentEquals(edit.getText()));
+            } catch (Exception error) {
+                throw new UiFailure("E_RESULT_UNKNOWN", "Guest input failed after dispatch; do not automatically replay this action");
+            }
         } else throw new UiFailure("E_UNAVAILABLE", "This guest action is unavailable");
         invalidate();
         data.put("transformVersion", version);
