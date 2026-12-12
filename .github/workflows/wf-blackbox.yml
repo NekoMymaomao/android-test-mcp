@@ -16,7 +16,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - name: Get exact complete upstream application
         run: |
           python3 - <<'PY'
@@ -57,7 +56,11 @@ jobs:
           print('Verified complete upstream', lock['commit'], digest.hexdigest())
           PY
       - name: Install pinned Android toolchain
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.13846066'
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --licenses < <(yes) > /dev/null
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.13846066'
       - name: Build original application without source changes
         working-directory: ${{ env.BLACKBOX_ROOT }}
         run: bash ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
