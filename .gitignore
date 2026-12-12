@@ -2,3 +2,6 @@ node_modules/
 reports/
 *.log
 tools/tmp/
+__pycache__/
+*.pyc
+shell/vendor/

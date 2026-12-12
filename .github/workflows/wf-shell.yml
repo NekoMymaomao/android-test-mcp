@@ -9,7 +9,7 @@ on:
       va_ref:
         description: 'VirtualApp 上游 ref（分支/tag/commit）'
         required: false
-        default: 'master'
+        default: 'a06b082db4902a98e989ec99f46a0a70d96a2967'
       sign:
         description: '是否用仓库 Secrets 签名（false=仅 debug 签名，供冒烟）'
         type: boolean
@@ -20,9 +20,19 @@ on:
 
 env:
   VA_REPO: asLody/VirtualApp
-  VA_REF: ${{ github.event.inputs.va_ref || 'master' }}
+  VA_REF: ${{ github.event.inputs.va_ref || 'a06b082db4902a98e989ec99f46a0a70d96a2967' }}
 
 jobs:
+  arm64-hook-smoke:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM64 cross compiler and QEMU
+        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user
+      - name: Exercise real ARM64 prologue relocation and original trampoline
+        run: |
+          aarch64-linux-gnu-g++ -std=c++11 -static -O0 -Ishell/tests/include -Ishell/third_party/And64InlineHook shell/third_party/And64InlineHook/And64InlineHook.cpp shell/tests/arm64_hook_smoke.cpp -o /tmp/arm64-hook-smoke
+          qemu-aarch64 /tmp/arm64-hook-smoke
   build-shell:
     runs-on: ubuntu-22.04
     steps:
@@ -57,14 +67,19 @@ jobs:
 
       - name: 拉取 VirtualApp 引擎（上游现成项目，不自研）
         run: |
-          git clone --depth 1 --branch "$VA_REF" "https://github.com/$VA_REPO.git" shell/vendor/VirtualApp
+          git init shell/vendor/VirtualApp
+          git -C shell/vendor/VirtualApp remote add origin "https://github.com/$VA_REPO.git"
+          git -C shell/vendor/VirtualApp fetch --depth 1 origin "$VA_REF"
+          git -C shell/vendor/VirtualApp checkout --detach FETCH_HEAD
           echo "VA commit: $(git -C shell/vendor/VirtualApp rev-parse HEAD)"
 
       - name: 校验上游 Gradle 工程存在
         run: test -f shell/vendor/VirtualApp/VirtualApp/gradlew && echo "gradlew ok"
 
-      - name: 注入测试能力插件（TestAgent：同进程树/点击/安装/日志）
-        run: bash shell/patch.sh
+      - name: 校验并注入测试与启动补丁
+        run: |
+          python3 shell/test_patches.py shell/vendor/VirtualApp/VirtualApp
+          bash shell/patch.sh
 
       - name: 构建壳 APK（debug 冒烟；签名版需 Secrets）
         working-directory: shell/vendor/VirtualApp/VirtualApp
@@ -84,10 +99,11 @@ jobs:
           test -f "$APK"
           "$ANDROID_HOME/build-tools/26.0.2/aapt" dump badging "$APK" | tee shell-apk-badging.txt
           "$ANDROID_HOME/build-tools/26.0.2/apksigner" verify --verbose "$APK" | tee shell-apk-signature.txt
+          python3 shell/verify_apk.py "$APK" | tee shell-apk-native.txt
           ver="${GITHUB_REF_NAME:-dispatch}-${GITHUB_SHA::7}"
-          cp "$APK" "shell-${ver}-armeabi-v7a-x86.apk"
-          sha256sum "shell-${ver}-armeabi-v7a-x86.apk" > "shell-${ver}-armeabi-v7a-x86.sha256"
-          cat "shell-${ver}-armeabi-v7a-x86.sha256" >> "$GITHUB_STEP_SUMMARY"
+          cp "$APK" "shell-${ver}-arm64-v8a-armeabi-v7a-x86.apk"
+          sha256sum "shell-${ver}-arm64-v8a-armeabi-v7a-x86.apk" > "shell-${ver}-arm64-v8a-armeabi-v7a-x86.sha256"
+          cat "shell-${ver}-arm64-v8a-armeabi-v7a-x86.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
