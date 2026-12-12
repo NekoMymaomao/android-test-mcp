@@ -65,10 +65,9 @@ jobs:
         working-directory: ${{ env.BLACKBOX_ROOT }}
         run: bash ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
       - name: Verify original APKs and preserve full source
-        env:
-          BUILD_TOOLS: ${{ env.ANDROID_HOME }}/build-tools/35.0.0
         run: |
           set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir blackbox-artifacts
           cp "$RUNNER_TEMP/blackbox-source.zip" blackbox-artifacts/
           cp blackbox-source.json "$BLACKBOX_ROOT/LICENSE" blackbox-artifacts/

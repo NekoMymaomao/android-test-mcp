@@ -4,7 +4,7 @@
 
 `upstream.json` 固定源码归档、SHA256 和工具链。`wf-blackbox` 使用该归档直接构建 `:app:assembleDebug`，不应用旧 VirtualApp 补丁。产物 `blackbox-original` 包含 APK、包信息、签名检查、完整原版源码归档和许可。此构建使用上游调试签名，仅用于确定原版工程可构建。
 
-上游已有 ARM64 发布，并说明 Android 14+/16 适配及部分应用验证。Android 15 的 OPPO PHW110 运行结果仍需目标设备证据；上游明确暂不支持游戏，Android 14+ 的 VPN 转发功能未完成。
+上游已有 ARM64 发布，支持说明覆盖 Android 14+/16 和部分应用。Android 15 的 OPPO PHW110 运行结果仍需目标设备证据；上游明确暂不支持游戏，Android 14+ 的 VPN 转发功能未完成。
 
 测试能力将接入原有 `BlackBoxLoader` 和 `AppLifecycleCallback`，沿用 `BlackBoxCore` 的安装、查询、启动接口。CI 原版构建成功后才接入，不改写虚拟化引擎。
 
