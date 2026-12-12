@@ -1,0 +1,64 @@
+name: wf-export-shell
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful wf-shell run to export through the Git database API
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Export immutable successful artifact
+        id: export
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, urllib.error, urllib.request
+          base = 'https://api.github.com/repos/' + os.environ['GITHUB_REPOSITORY']
+          headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json', 'User-Agent': 'shell-artifact-export'}
+          def api(path, body=None):
+              request = urllib.request.Request(base + path, headers=headers,
+                  data=None if body is None else json.dumps(body).encode())
+              request.add_header('Content-Type', 'application/json')
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  return json.load(response)
+          run_id = str(int(os.environ['RUN_ID']))
+          run = api('/actions/runs/' + run_id)
+          if run['conclusion'] != 'success' or run['path'] != '.github/workflows/wf-shell.yml':
+              raise ValueError('Only successful wf-shell runs may be exported')
+          artifacts = api('/actions/runs/' + run_id + '/artifacts')['artifacts']
+          artifact = next(a for a in artifacts if a['name'] == 'shell-apk' and not a['expired'])
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          request = urllib.request.Request(base + '/actions/artifacts/' + str(artifact['id']) + '/zip', headers=headers)
+          try:
+              urllib.request.build_opener(NoRedirect).open(request, timeout=60)
+              raise ValueError('Expected artifact redirect')
+          except urllib.error.HTTPError as error:
+              if error.code != 302:
+                  raise
+              url = error.headers['Location']
+          with urllib.request.urlopen(url, timeout=60) as response:
+              data = response.read(32 * 1024 * 1024 + 1)
+          if len(data) > 32 * 1024 * 1024:
+              raise ValueError('Artifact is too large')
+          digest = 'sha256:' + hashlib.sha256(data).hexdigest()
+          if artifact.get('digest') != digest:
+              raise ValueError('Artifact digest mismatch')
+          blob = api('/git/blobs', {'encoding': 'base64', 'content': base64.b64encode(data).decode()})
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('sha=' + blob['sha'] + '\n')
+          print('Artifact', artifact['id'], digest)
+          PY
+      - name: Artifact blob ${{ steps.export.outputs.sha }}
+        run: echo "Artifact export ready"
