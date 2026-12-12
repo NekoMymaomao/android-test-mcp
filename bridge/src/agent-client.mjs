@@ -8,8 +8,15 @@ export class AgentError extends Error {
 }
 
 export class AgentClient {
-  constructor(baseUrl) {
+  constructor(baseUrl, token = process.env.AGENT_TOKEN || '') {
     this.base = baseUrl.replace(/\/+$/, '')
+    this.token = token
+    if (token) {
+      const target = new URL(this.base)
+      if (target.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(target.hostname) || target.username || target.password) {
+        throw new AgentError('E_AGENT_AUTH_TARGET', '带令牌的 Agent 仅允许本机 HTTP 地址')
+      }
+    }
   }
 
   async call(tool, args = {}) {
@@ -26,7 +33,8 @@ export class AgentClient {
     try {
       res = await fetch(url, {
         method,
-        headers: body ? { 'content-type': 'application/json' } : undefined,
+        headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
+        redirect: 'error',
         body,
         signal: AbortSignal.timeout(timeout),
       })

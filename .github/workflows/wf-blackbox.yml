@@ -2,6 +2,12 @@ name: wf-blackbox
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Build original app or app-only testing adaptation
+        options: [adapted, baseline]
+        default: adapted
 
 permissions:
   contents: read
@@ -55,16 +61,42 @@ jobs:
           pathlib.Path('blackbox-source.json').write_text(json.dumps({**lock, 'overlay': None}, indent=2) + '\n')
           print('Verified complete upstream', lock['commit'], digest.hexdigest())
           PY
+      - name: Validate and apply app-only test entry
+        if: inputs.mode == 'adapted'
+        run: |
+          npm ci
+          node --test bridge/test/agent-auth.mjs
+          npm test
+          python3 sandbox/test_overlay.py "$BLACKBOX_ROOT"
+          python3 sandbox/patch.py "$BLACKBOX_ROOT"
       - name: Install pinned Android toolchain
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --licenses < <(yes) > /dev/null
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.13846066'
-      - name: Build original application without source changes
+      - name: Build complete BlackBox application
         working-directory: ${{ env.BLACKBOX_ROOT }}
         run: bash ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
-      - name: Verify original APKs and preserve full source
+      - name: Sign adapted ARM64 APK with persistent identity
+        if: inputs.mode == 'adapted'
+        env:
+          SHELL_SIGNING_P12_BASE64: ${{ secrets.SHELL_SIGNING_P12_BASE64 }}
+          SHELL_SIGNING_PASSWORD: ${{ secrets.SHELL_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/blackbox-signing.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          test -n "$SHELL_SIGNING_P12_BASE64"
+          test -n "$SHELL_SIGNING_PASSWORD"
+          printf '%s' "$SHELL_SIGNING_P12_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          for APK in "$BLACKBOX_ROOT"/app/build/outputs/apk/debug/*arm64-v8a-debug.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$KEYSTORE" --ks-type PKCS12 --ks-key-alias shell --ks-pass env:SHELL_SIGNING_PASSWORD --key-pass env:SHELL_SIGNING_PASSWORD "$APK"
+          done
+      - name: Verify APKs and preserve full source
+        env:
+          BUILD_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
@@ -72,6 +104,7 @@ jobs:
           cp "$RUNNER_TEMP/blackbox-source.zip" blackbox-artifacts/
           cp blackbox-source.json "$BLACKBOX_ROOT/LICENSE" blackbox-artifacts/
           for APK in "$BLACKBOX_ROOT"/app/build/outputs/apk/debug/*.apk; do
+            if [ "$BUILD_MODE" = adapted ] && [[ "$APK" != *arm64-v8a-debug.apk ]]; then continue; fi
             NAME="$(basename "$APK" .apk)"
             cp "$APK" blackbox-artifacts/
             "$BUILD_TOOLS/aapt" dump badging "$APK" > "blackbox-artifacts/$NAME-badging.txt"
@@ -97,10 +130,13 @@ jobs:
           if not arm64:
               raise ValueError('Missing ARM64 engine')
           PY
-          (cd blackbox-artifacts && sha256sum *.apk blackbox-source.zip > SHA256SUMS)
+          if [ "$BUILD_MODE" = adapted ]; then
+            python3 sandbox/package_source.py "$BLACKBOX_ROOT" blackbox-artifacts
+          fi
+          (cd blackbox-artifacts && sha256sum *.apk *.zip > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: blackbox-original
+          name: blackbox-${{ inputs.mode }}
           path: blackbox-artifacts/
           if-no-files-found: error
           retention-days: 30
