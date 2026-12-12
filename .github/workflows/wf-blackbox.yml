@@ -109,6 +109,7 @@ jobs:
             NAME="$(basename "$APK" .apk)"
             cp "$APK" blackbox-artifacts/
             "$BUILD_TOOLS/aapt" dump badging "$APK" > "blackbox-artifacts/$NAME-badging.txt"
+            "$BUILD_TOOLS/aapt" dump --values resources "$APK" > "blackbox-artifacts/$NAME-resources.txt"
             "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" > "blackbox-artifacts/$NAME-signature.txt"
           done
           python3 - <<'PY'

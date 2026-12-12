@@ -13,3 +13,7 @@ App 管理复用 `BlackBoxCore` 的安装、查询、启动及停止接口；`Bl
 当前接入环境信息、应用状态、启动与停止、视图树、节点查找、点击和文本输入。包查询与停止直接调用原引擎服务，服务不可用或 IPC 失败均明确报错。动作完成后页面或测试会话变化时，保留已返回的执行结果并标注 `contextChanged:true`、`verified:false`；无法确定结果时返回 `E_RESULT_UNKNOWN`，禁止自动重放。启动只返回请求已提交；滑动、截图、设备状态注入、完整用例执行等接口返回 `E_UNAVAILABLE`。测试日志仅包含适配器事件，不包含客体完整日志。原版构建记录：[48942770086](https://github.com/NekoMymaomao/android-test-mcp/actions/runs/48942770086)。
 
 工具链为 JDK 21、Gradle 8.13、AGP 8.13.2、SDK 35、NDK 29.0.13846066。上游依赖配置同时包含 JitPack、阿里云 Maven 镜像及 Google/Maven Central 官方源。
+
+中文更新版为 `4.7.1-test3-zh`（versionCode 463）。默认资源、简体中文和中文回退资源均采用完整简体中文，主界面、设置、图库、安装及常用对话框均提供中文文案。资源占位符、品牌署名和上游许可保留。
+
+更新包沿用包名 `com.onebitmonochrome.blacksbbox`，签名由现有 CI Secrets 提供。证书 SHA256 固定为 `7996bdb5b546c7624a09a52aad8b34be89b2338b7bf30140b94b5082a87ba5b8`；产物必须只有一个签名者。可直接覆盖同证书旧版，安装无需卸载或清除数据。签名私钥不包含在源码归档中。

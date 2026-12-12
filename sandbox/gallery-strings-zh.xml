@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Black\'s BlackBox 相册</string>
+    <string name="refresh">刷新</string>
+    <string name="delete">删除</string>
+    <string name="delete_failed">无法删除此媒体</string>
+    <string name="share_to_app">分享到应用</string>
+    <string name="share_no_targets">Black\'s BlackBox 内没有可以接收此媒体的应用</string>
+    <string name="share_failed">无法分享此媒体</string>
+    <string name="empty_state">尚未导入任何媒体。</string>
+    <string name="video_badge">视频</string>
+</resources>

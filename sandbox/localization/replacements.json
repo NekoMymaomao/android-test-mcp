@@ -1,0 +1,187 @@
+[
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "showErrorDialog(\"Failed to initialize app: ${e.message}\")",
+    "new": "showErrorDialog(\"应用初始化失败：${e.message}\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "title(text = \"Storage Permission Required\")",
+    "new": "title(text = \"需要存储访问权限\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "\"This app needs 'All Files Access' permission to properly run sandboxed apps. Without this permission, some apps may not work correctly.\\n\\nPlease grant permission in the next screen.\"",
+    "new": "\"本应用需要“所有文件访问权限”才能正常运行容器内的应用。如果没有此权限，某些应用可能无法正常工作。\\n\\n请在下一个页面授予此权限。\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "positiveButton(text = \"Grant Permission\")",
+    "new": "positiveButton(text = \"授予权限\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "negativeButton(text = \"Later\")",
+    "new": "negativeButton(text = \"稍后\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "title(text = \"Error\")",
+    "new": "title(text = \"错误\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "positiveButton(text = \"OK\")",
+    "new": "positiveButton(res = R.string.done)"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "getString(\"Remark$userId\", \"User $userId\")",
+    "new": "getString(\"Remark$userId\", \"用户 $userId\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "remark = \"User $userId\"",
+    "new": "remark = \"用户 $userId\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/main/MainActivity.kt",
+    "old": "viewBinding.toolbarLayout.toolbar.subtitle = \"User $userId\"",
+    "new": "viewBinding.toolbarLayout.toolbar.subtitle = \"用户 $userId\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/apps/AppsAdapter.kt",
+    "old": "binding.name.text = item.name ?: \"Unknown App\"\n                \n                \n                if (item.isXpModule) {",
+    "new": "binding.name.text = item.name ?: \"未知应用\"\n                \n                \n                if (item.isXpModule) {"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/apps/AppsAdapter.kt",
+    "old": "binding.name.text = \"Unknown App\"",
+    "new": "binding.name.text = \"未知应用\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/apps/AppsAdapter.kt",
+    "old": "binding.name.text = item.name ?: \"Unknown App\"\n                binding.cornerLabel.visibility = View.INVISIBLE",
+    "new": "binding.name.text = item.name ?: \"未知应用\"\n                binding.cornerLabel.visibility = View.INVISIBLE"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/apps/AppsFragment.kt",
+    "old": ".setPositiveButton(\"Yes\")",
+    "new": ".setPositiveButton(\"是\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/apps/AppsFragment.kt",
+    "old": ".setNegativeButton(\"No\")",
+    "new": ".setNegativeButton(\"否\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/setting/SettingFragment.kt",
+    "old": "toast(\"VPN permission denied\")",
+    "new": "toast(\"VPN 权限被拒绝\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/setting/SettingFragment.kt",
+    "old": "putExtra(Intent.EXTRA_SUBJECT, \"Blacks BlackBox debug logs\")",
+    "new": "putExtra(Intent.EXTRA_SUBJECT, \"Black's BlackBox 调试日志\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/fake/FakeManagerActivity.kt",
+    "old": "toast(\"Fake location failed: missing target package\")",
+    "new": "toast(\"虚拟定位失败：缺少目标应用包名\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/gallery/BlackBoxGalleryUserPicker.kt",
+    "old": "\"User $userId\"",
+    "new": "\"用户 $userId\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/gallery/BlackBoxGalleryUserPicker.kt",
+    "old": "\"User ${user.id}\"",
+    "new": "\"用户 ${user.id}\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/view/gallery/BlackBoxGalleryPreviewActivity.kt",
+    "old": "entry.displayName ?: \"media\"",
+    "new": "entry.displayName ?: \"媒体\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/data/GmsRepository.kt",
+    "old": "getString(\"Remark$userId\", \"User $userId\")",
+    "new": "getString(\"Remark$userId\", \"用户 $userId\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/data/AppsRepository.kt",
+    "old": "\"Cannot install BlackBox app from within BlackBox. This would create infinite recursion and is not allowed for security reasons.\"",
+    "new": "\"无法在 BlackBox 内安装 BlackBox 应用。这会导致无限递归，出于安全考虑，不允许此操作。\""
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/data/AppsRepository.kt",
+    "old": "resultLiveData.postValue(\"Installation failed: ${e.message}\")",
+    "new": "resultLiveData.postValue(\"安装失败：${e.message}\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/data/AppsRepository.kt",
+    "old": "resultLiveData.postValue(\"Uninstallation failed: ${e.message}\")",
+    "new": "resultLiveData.postValue(\"卸载失败：${e.message}\")"
+  },
+  {
+    "path": "app/src/main/java/com/onebitmonochrome/blacksbbox/data/AppsRepository.kt",
+    "old": "resultLiveData.postValue(\"Clear failed: ${e.message}\")",
+    "new": "resultLiveData.postValue(\"清除失败：${e.message}\")"
+  },
+  {
+    "path": "app/src/main/res/layout/base_empty.xml",
+    "old": "android:contentDescription=\"TODO\"",
+    "new": "android:contentDescription=\"@string/empty_empty\""
+  },
+  {
+    "path": "app/src/main/res/layout/activity_xp.xml",
+    "old": "android:contentDescription=\"TODO\"",
+    "new": "android:contentDescription=\"@string/choose_app\""
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"app_name\">Black\\'s BlackBox Gallery</string>",
+    "new": "<string name=\"app_name\">Black\\'s BlackBox 相册</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"refresh\">Refresh</string>",
+    "new": "<string name=\"refresh\">刷新</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"delete\">Delete</string>",
+    "new": "<string name=\"delete\">删除</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"delete_failed\">Could not delete this media item</string>",
+    "new": "<string name=\"delete_failed\">无法删除此媒体</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"share_to_app\">Share to app</string>",
+    "new": "<string name=\"share_to_app\">分享到应用</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"share_no_targets\">No app inside Black\\'s BlackBox can receive this media</string>",
+    "new": "<string name=\"share_no_targets\">Black\\'s BlackBox 内没有可以接收此媒体的应用</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"share_failed\">Could not share this media</string>",
+    "new": "<string name=\"share_failed\">无法分享此媒体</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"empty_state\">No imported media yet.</string>",
+    "new": "<string name=\"empty_state\">尚未导入任何媒体。</string>"
+  },
+  {
+    "path": "blackbox-gallery-stub/src/main/res/values/strings.xml",
+    "old": "<string name=\"video_badge\">VIDEO</string>",
+    "new": "<string name=\"video_badge\">视频</string>"
+  }
+]
