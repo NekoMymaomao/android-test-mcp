@@ -12,6 +12,9 @@ UPSTREAM = Path(sys.argv.pop(1))
 spec = importlib.util.spec_from_file_location('patch_startup', HERE / 'patch_startup.py')
 patch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patch)
+native_spec = importlib.util.spec_from_file_location('patch_arm64', HERE / 'patch_arm64.py')
+native_patch = importlib.util.module_from_spec(native_spec)
+native_spec.loader.exec_module(native_patch)
 
 
 class StartupOverlayTest(unittest.TestCase):
@@ -58,6 +61,44 @@ class StartupOverlayTest(unittest.TestCase):
         target.write_text(target.read_text() + '\n// test-shell: startup diagnostics\n')
         with self.assertRaises(ValueError):
             patch.apply(self.root)
+
+
+class NativeOverlayTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='va-native-check-')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        for relative in ['lib/src/main/jni/Application.mk', 'lib/build.gradle', 'app/build.gradle',
+                         'lib/src/main/jni/Android.mk', 'lib/src/main/jni/Foundation/IOUniformer.cpp',
+                         'lib/src/main/jni/Foundation/SymbolFinder.cpp',
+                         'lib/src/main/jni/Foundation/VMPatch.cpp', 'lib/src/main/jni/fb/jni/Countable.cpp']:
+            destination = self.root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(UPSTREAM / relative, destination)
+
+    def test_complete_overlay_is_repeatable(self):
+        native_patch.apply(self.root)
+        first = {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        native_patch.apply(self.root)
+        second = {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        self.assertEqual(first, second)
+
+    def test_drift_stops_before_writing_any_file(self):
+        target = self.root / 'lib/src/main/jni/Foundation/VMPatch.cpp'
+        target.write_text(target.read_text().replace('void measureNativeOffset(bool isArt)',
+                                                   'void measureNativeOffset( bool isArt )'))
+        before = {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        with self.assertRaises(ValueError):
+            native_patch.apply(self.root)
+        after = {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        self.assertEqual(before, after)
+
+    def test_modified_installed_overlay_is_rejected(self):
+        native_patch.apply(self.root)
+        target = self.root / 'lib/src/main/jni/Arm64/HookBackend.cpp'
+        target.write_text('invalid replacement')
+        with self.assertRaises(ValueError):
+            native_patch.apply(self.root)
 
 
 if __name__ == '__main__':
