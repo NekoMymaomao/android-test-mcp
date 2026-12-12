@@ -1,0 +1,104 @@
+name: wf-blackbox
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Get exact complete upstream application
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, stat, urllib.request, zipfile
+          lock = json.loads(pathlib.Path('sandbox/upstream.json').read_text())
+          archive = pathlib.Path(os.environ['RUNNER_TEMP']) / 'blackbox-source.zip'
+          digest = hashlib.sha256()
+          total = 0
+          with urllib.request.urlopen(lock['archive_url'], timeout=120) as response, archive.open('xb') as output:
+              while chunk := response.read(1024 * 1024):
+                  total += len(chunk)
+                  if total > 32 * 1024 * 1024:
+                      raise ValueError('Source archive size exceeds limit')
+                  digest.update(chunk)
+                  output.write(chunk)
+          if digest.hexdigest() != lock['archive_sha256']:
+              raise ValueError('Source archive checksum mismatch')
+          destination = pathlib.Path(os.environ['RUNNER_TEMP']) / 'blackbox-upstream'
+          with zipfile.ZipFile(archive) as source:
+              if source.testzip() is not None:
+                  raise ValueError('Corrupt source archive')
+              if sum(entry.file_size for entry in source.infolist()) > 128 * 1024 * 1024:
+                  raise ValueError('Expanded source size exceeds limit')
+              for entry in source.infolist():
+                  target = destination / entry.filename
+                  if not target.resolve().is_relative_to(destination.resolve()) or stat.S_ISLNK(entry.external_attr >> 16):
+                      raise ValueError('Invalid source archive path')
+                  if pathlib.PurePosixPath(entry.filename).parts[0] != lock['archive_root']:
+                      raise ValueError('Unexpected source archive root')
+              source.extractall(destination)
+          root = destination / lock['archive_root']
+          for path in ['LICENSE', 'app/build.gradle', 'Bcore/build.gradle', 'gradlew', 'gradle/wrapper/gradle-wrapper.jar']:
+              if not (root / path).is_file():
+                  raise ValueError('Incomplete upstream application: ' + path)
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('BLACKBOX_ROOT=' + str(root) + '\n')
+          pathlib.Path('blackbox-source.json').write_text(json.dumps({**lock, 'overlay': None}, indent=2) + '\n')
+          print('Verified complete upstream', lock['commit'], digest.hexdigest())
+          PY
+      - name: Install pinned Android toolchain
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;29.0.13846066'
+      - name: Build original application without source changes
+        working-directory: ${{ env.BLACKBOX_ROOT }}
+        run: bash ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug
+      - name: Verify original APKs and preserve full source
+        env:
+          BUILD_TOOLS: ${{ env.ANDROID_HOME }}/build-tools/35.0.0
+        run: |
+          set -euo pipefail
+          mkdir blackbox-artifacts
+          cp "$RUNNER_TEMP/blackbox-source.zip" blackbox-artifacts/
+          cp blackbox-source.json "$BLACKBOX_ROOT/LICENSE" blackbox-artifacts/
+          for APK in "$BLACKBOX_ROOT"/app/build/outputs/apk/debug/*.apk; do
+            NAME="$(basename "$APK" .apk)"
+            cp "$APK" blackbox-artifacts/
+            "$BUILD_TOOLS/aapt" dump badging "$APK" > "blackbox-artifacts/$NAME-badging.txt"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" > "blackbox-artifacts/$NAME-signature.txt"
+          done
+          python3 - <<'PY'
+          import pathlib, struct, zipfile
+          apks = list(pathlib.Path('blackbox-artifacts').glob('*.apk'))
+          if not apks:
+              raise ValueError('No APK produced')
+          arm64 = False
+          for apk in apks:
+              with zipfile.ZipFile(apk) as archive:
+                  if archive.testzip() is not None:
+                      raise ValueError('Corrupt APK: ' + str(apk))
+                  entry = 'lib/arm64-v8a/libblackbox.so'
+                  if entry in archive.namelist():
+                      elf = archive.read(entry)
+                      if elf[:5] != b'\x7fELF\x02' or struct.unpack_from('<H', elf, 18)[0] != 183:
+                          raise ValueError('Invalid ARM64 engine')
+                      arm64 = True
+                      print(apk.name, 'contains real ARM64 BlackBox engine')
+          if not arm64:
+              raise ValueError('Missing ARM64 engine')
+          PY
+          (cd blackbox-artifacts && sha256sum *.apk blackbox-source.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blackbox-original
+          path: blackbox-artifacts/
+          if-no-files-found: error
+          retention-days: 30

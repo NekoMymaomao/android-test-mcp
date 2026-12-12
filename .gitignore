@@ -5,3 +5,4 @@ tools/tmp/
 __pycache__/
 *.pyc
 shell/vendor/
+sandbox/vendor/

@@ -1,0 +1,16 @@
+{
+  "repository": "https://github.com/Black00Z/Blacks-BlackBox",
+  "commit": "40282a7bf4500948cfd598fc67e6e63114b26dd9",
+  "release": "4.7.1",
+  "archive_url": "https://codeload.github.com/Black00Z/Blacks-BlackBox/zip/40282a7bf4500948cfd598fc67e6e63114b26dd9",
+  "archive_sha256": "74050eb5724b53330b9adeedac756e4967aef0a7c1b7c763ee3c4c36efb21e89",
+  "archive_root": "Blacks-BlackBox-40282a7bf4500948cfd598fc67e6e63114b26dd9",
+  "license": "Apache-2.0",
+  "java": "21",
+  "sdk": "35",
+  "build_tools": "35.0.0",
+  "ndk": "29.0.13846066",
+  "gradle": "8.13",
+  "agp": "8.13.2",
+  "application_id": "com.onebitmonochrome.blacksbbox"
+}
