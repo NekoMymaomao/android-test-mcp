@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 import localize
+from permissions_patch import expected_changes
 
 HERE = Path(__file__).resolve().parent
 UPSTREAM = Path(sys.argv.pop(1))
@@ -33,14 +34,22 @@ class AppOverlayTest(unittest.TestCase):
 
     def test_complete_original_app_and_core_preserved(self):
         before = snapshot(self.root)
+        permission_changes = expected_changes(lambda relative: (self.root / relative).read_bytes())
         patch.apply(self.root)
         after = snapshot(self.root)
         for path, digest in before.items():
-            if path == 'blackbox-gallery-stub/src/main/res/values/strings.xml':
+            if path in permission_changes:
+                self.assertEqual((self.root / path).read_bytes(), permission_changes[path], path)
+            elif path == 'blackbox-gallery-stub/src/main/res/values/strings.xml':
                 self.assertEqual((self.root / path).read_bytes(), (HERE / 'gallery-strings-zh.xml').read_bytes())
             elif path.startswith(('Bcore/', 'black-reflection/', 'compiler/', 'blackbox-gallery-stub/')) or path == 'LICENSE':
                 self.assertEqual(digest, after[path], path)
+        for path, content in permission_changes.items():
+            self.assertEqual((self.root / path).read_bytes(), content, path)
         self.assertTrue(set(before).issubset(after))
+        am = (self.root / 'Bcore/src/main/java/top/niunaijun/blackbox/fake/service/IActivityManagerProxy.java').read_text()
+        self.assertIn('@ProxyMethods({"checkPermission", "checkPermissionForDevice"})', am)
+        self.assertIn('PermissionBridge.forwardProcess(who, method, args)', am)
         manifest = ET.parse(self.root / 'app/src/main/AndroidManifest.xml')
         android = '{http://schemas.android.com/apk/res/android}'
         provider = [e for e in manifest.findall('application/provider') if e.get(android + 'name') == '.testagent.TestProvider']
@@ -64,8 +73,8 @@ class AppOverlayTest(unittest.TestCase):
         self.assertEqual(chinese['test_control_title'], '本机测试接口')
         for locale in ('values-zh', 'values-zh-rCN'):
             self.assertEqual(default, (self.root / ('app/src/main/res/' + locale + '/strings.xml')).read_text())
-        self.assertIn('versionCode = 463', (self.root / 'build.gradle').read_text())
-        self.assertIn('versionName = "4.7.1-test3-zh"', (self.root / 'build.gradle').read_text())
+        self.assertIn('versionCode = 464', (self.root / 'build.gradle').read_text())
+        self.assertIn('versionName = "4.7.1-test4-permissions"', (self.root / 'build.gradle').read_text())
         for item in json.loads((HERE / 'localization/replacements.json').read_text()):
             self.assertIn(item['new'], (self.root / item['path']).read_text(), item['path'])
 
@@ -103,6 +112,23 @@ class AppOverlayTest(unittest.TestCase):
         target.write_text(target.read_text().replace('versionCode = 460', 'versionCode = 999'))
         before = snapshot(self.root)
         with self.assertRaises(ValueError):
+            patch.apply(self.root)
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_permission_source_drift_fails_before_writing(self):
+        target = self.root / 'Bcore/src/main/java/top/niunaijun/blackbox/fake/service/IActivityManagerProxy.java'
+        target.write_text(target.read_text().replace('@ProxyMethod("checkPermission")', '@ProxyMethod("unexpectedPermission")'))
+        before = snapshot(self.root)
+        with self.assertRaisesRegex(ValueError, 'Permission patch section changed'):
+            patch.apply(self.root)
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_installed_permission_bridge_drift_is_rejected(self):
+        patch.apply(self.root)
+        target = self.root / 'Bcore/src/main/java/top/niunaijun/blackbox/fake/service/PermissionBridge.java'
+        target.write_text(target.read_text() + '\n// external drift\n')
+        before = snapshot(self.root)
+        with self.assertRaisesRegex(ValueError, 'Changed test overlay'):
             patch.apply(self.root)
         self.assertEqual(before, snapshot(self.root))
 

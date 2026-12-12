@@ -7,16 +7,24 @@ import re
 import sys
 import zipfile
 from localize import strings
+from permissions_patch import expected_changes
 
 root, output = map(Path, sys.argv[1:3])
 lock = json.loads(Path('sandbox/upstream.json').read_text())
 archive = output / 'blackbox-source.zip'
 with zipfile.ZipFile(archive) as original:
+    core_changes = expected_changes(lambda relative: original.read(lock['archive_root'] + '/' + relative))
+    for relative, content in core_changes.items():
+        if (root / relative).read_bytes() != content:
+            raise ValueError('Permission repair source differs: ' + relative)
     for entry in original.infolist():
         if entry.is_dir():
             continue
         relative = Path(entry.filename).relative_to(lock['archive_root'])
-        if str(relative) == 'blackbox-gallery-stub/src/main/res/values/strings.xml':
+        if str(relative) in core_changes:
+            if (root / relative).read_bytes() != core_changes[str(relative)]:
+                raise ValueError('Permission patch differs: ' + str(relative))
+        elif str(relative) == 'blackbox-gallery-stub/src/main/res/values/strings.xml':
             if (root / relative).read_bytes() != Path('sandbox/gallery-strings-zh.xml').read_bytes():
                 raise ValueError('Guest gallery translation mismatch')
         elif relative.parts[0] in {'Bcore', 'black-reflection', 'compiler', 'blackbox-gallery-stub'} or str(relative) == 'LICENSE':
@@ -41,12 +49,14 @@ for apk in apks:
     found = re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]+)', certificate)
     if found is None or found.group(1).lower() != expected or not re.search(r'^Number of signers: 1$', certificate, re.M):
         raise ValueError('Expected exactly the persistent signing certificate')
-    if "name='com.onebitmonochrome.blacksbbox'" not in badging or "versionCode='463'" not in badging or "versionName='4.7.1-test3-zh'" not in badging:
+    if "name='com.onebitmonochrome.blacksbbox'" not in badging or "versionCode='464'" not in badging or "versionName='4.7.1-test4-permissions'" not in badging:
         raise ValueError('Adapted application id or version mismatch')
     if '本机测试接口' not in prefix.with_name(prefix.name + '-resources.txt').read_text():
         raise ValueError('Compiled Chinese resources missing')
     with zipfile.ZipFile(apk) as contents:
         dex = b''.join(contents.read(n) for n in contents.namelist() if re.fullmatch(r'classes\d*\.dex', n))
+        if b'Ltop/niunaijun/blackbox/fake/service/PermissionBridge;' not in dex or b'checkPermissionForDevice' not in dex:
+            raise ValueError('Compiled permission repair missing')
         for name in ('TestControlActivity', 'TestProvider', 'TestRuntime', 'GuestControl', 'TestServer'):
             if ('Lcom/onebitmonochrome/blacksbbox/testagent/' + name + ';').encode() not in dex:
                 raise ValueError('Missing adapted test entry: ' + name)
@@ -62,9 +72,11 @@ with zipfile.ZipFile(output / 'blackbox-adapted-source.zip', 'x', zipfile.ZIP_DE
     for path in sorted(Path('sandbox').rglob('*')):
         if path.is_file() and not any(part in {'vendor', '__pycache__'} for part in path.relative_to('sandbox').parts):
             archive.write(path, 'adaptation/' + str(path.relative_to('sandbox')))
-metadata = {**lock, 'overlay': 'app-only-test-entry-zh', 'version_code': 463,
-            'version_name': '4.7.1-test3-zh', 'default_language': 'zh-Hans',
-            'certificate_sha256': expected, 'core_source_unchanged': True,
+metadata = {**lock, 'overlay': 'test-entry-zh-permissions', 'version_code': 464,
+            'version_name': '4.7.1-test4-permissions', 'default_language': 'zh-Hans',
+            'certificate_sha256': expected, 'core_source_unchanged': False,
+            'permission_fix': 'host-identity-api35',
+            'core_patch_sha256': {relative: hashlib.sha256(content).hexdigest() for relative, content in core_changes.items()},
             'device_validation': 'not_run',
             'apk_sha256': hashlib.sha256(apks[0].read_bytes()).hexdigest()}
 (output / 'blackbox-source.json').write_text(json.dumps(metadata, indent=2) + '\n')

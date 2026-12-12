@@ -68,6 +68,7 @@ jobs:
           node --test bridge/test/agent-auth.mjs
           npm test
           python3 sandbox/test_runtime.py
+          python3 sandbox/test_permissions.py
           python3 sandbox/test_overlay.py "$BLACKBOX_ROOT"
           python3 sandbox/patch.py "$BLACKBOX_ROOT"
       - name: Install pinned Android toolchain

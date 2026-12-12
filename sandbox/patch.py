@@ -5,6 +5,7 @@ import hashlib
 import json
 import sys
 from localize import prepare_localization
+from permissions_patch import prepare_permission_patch
 
 HERE = Path(__file__).resolve().parent
 APP = 'app/src/main/'
@@ -31,8 +32,8 @@ def apply(root):
 
     replace('app/build.gradle', "    implementation project(':Bcore')",
             "    implementation project(':Bcore')\n    implementation 'org.nanohttpd:nanohttpd:2.3.1'")
-    replace('build.gradle', 'versionCode = 460', 'versionCode = 463')
-    replace('build.gradle', 'versionName = "4.7.1"', 'versionName = "4.7.1-test3-zh"')
+    replace('build.gradle', 'versionCode = 460', 'versionCode = 464')
+    replace('build.gradle', 'versionName = "4.7.1"', 'versionName = "4.7.1-test4-permissions"')
     replace(JAVA + 'app/App.kt', '            AppManager.doOnCreate(mContext)',
             '            AppManager.doOnCreate(mContext)\n'
             '            com.onebitmonochrome.blacksbbox.testagent.TestRuntime.init(this)')
@@ -60,6 +61,7 @@ def apply(root):
     if not overlays:
         raise ValueError('No test entry sources')
     resources, replacements = prepare_localization(root, updates)
+    permission_changes = prepare_permission_patch(root, updates)
     for path, text in updates.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -69,7 +71,7 @@ def apply(root):
     installed = [*updates, *overlays]
     manifest.write_text(json.dumps({str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
                                     for p in installed}, indent=2) + '\n')
-    print(f'Applied app-only test entry and Chinese UI: {resources} strings, {replacements} source replacements; Bcore retained')
+    print(f'Applied test entry, Chinese UI ({resources} strings, {replacements} replacements) and {len(permission_changes)} permission source files')
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@
 """Verify a CI artifact before publishing its contained BlackBox APK and sources."""
 import argparse
 import hashlib
+import importlib.util
 import io
 import json
 from pathlib import Path, PurePosixPath
@@ -82,15 +83,15 @@ def verify(artifact_path, expected_digest, repository):
         name = apks[0]
         apk = archive.read(name)
         metadata = json.loads(archive.read('blackbox-source.json'))
-        if metadata['version_code'] != 463 or metadata['apk_sha256'] != sha(apk) or metadata['certificate_sha256'] != CERTIFICATE:
+        if metadata['version_code'] != 464 or metadata['apk_sha256'] != sha(apk) or metadata['certificate_sha256'] != CERTIFICATE:
             raise ValueError('APK metadata mismatch')
-        if not metadata['core_source_unchanged'] or metadata['device_validation'] != 'not_run':
+        if metadata.get('core_source_unchanged') is not False or metadata.get('permission_fix') != 'host-identity-api35' or metadata['device_validation'] != 'not_run':
             raise ValueError('Unexpected source or device assertion')
         if apk_certificate(apk) != CERTIFICATE:
             raise ValueError('Actual APK signer certificate mismatch')
         badging = archive.read(name[:-4] + '-badging.txt').decode()
         signature = archive.read(name[:-4] + '-signature.txt').decode()
-        for value in ("name='com.onebitmonochrome.blacksbbox'", "versionCode='463'", "versionName='4.7.1-test3-zh'", "native-code: 'arm64-v8a'"):
+        for value in ("name='com.onebitmonochrome.blacksbbox'", "versionCode='464'", "versionName='4.7.1-test4-permissions'", "native-code: 'arm64-v8a'"):
             if value not in badging:
                 raise ValueError('Unexpected APK identity: ' + value)
         if CERTIFICATE not in signature or 'Verified using v2 scheme (APK Signature Scheme v2): true' not in signature or not re.search(r'^Number of signers: 1$', signature, re.M):
@@ -98,7 +99,7 @@ def verify(artifact_path, expected_digest, repository):
         resources = archive.read(name[:-4] + '-resources.txt').decode()
         if '本机测试接口' not in resources:
             raise ValueError('Compiled Chinese resources missing')
-        if metadata.get('default_language') != 'zh-Hans' or metadata.get('version_name') != '4.7.1-test3-zh':
+        if metadata.get('default_language') != 'zh-Hans' or metadata.get('version_name') != '4.7.1-test4-permissions':
             raise ValueError('Chinese release metadata mismatch')
         with zipfile.ZipFile(io.BytesIO(apk)) as contents:
             if contents.testzip():
@@ -107,6 +108,8 @@ def verify(artifact_path, expected_digest, repository):
             if elf[:5] != b'\x7fELF\x02' or struct.unpack_from('<H', elf, 18)[0] != 183:
                 raise ValueError('Invalid ARM64 engine')
             dex = b''.join(contents.read(n) for n in contents.namelist() if re.fullmatch(r'classes\d*\.dex', n))
+            if b'Ltop/niunaijun/blackbox/fake/service/PermissionBridge;' not in dex or b'checkPermissionForDevice' not in dex:
+                raise ValueError('Compiled permission repair missing')
             for cls in ('TestControlActivity', 'TestProvider', 'TestRuntime', 'GuestControl', 'TestServer'):
                 if ('Lcom/onebitmonochrome/blacksbbox/testagent/' + cls + ';').encode() not in dex:
                     raise ValueError('Missing test entry class')
@@ -120,6 +123,16 @@ def verify(artifact_path, expected_digest, repository):
         with zipfile.ZipFile(io.BytesIO(original)) as upstream, zipfile.ZipFile(io.BytesIO(archive.read(source_name))) as adapted:
             if upstream.testzip() or adapted.testzip():
                 raise ValueError('Corrupt source archive')
+            spec = importlib.util.spec_from_file_location('blackbox_permissions_patch', repository / 'sandbox/permissions_patch.py')
+            permission_patch = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(permission_patch)
+            core_changes = permission_patch.expected_changes(lambda relative: upstream.read(lock['archive_root'] + '/' + relative))
+            patch_hashes = {relative: sha(content) for relative, content in core_changes.items()}
+            if metadata.get('core_patch_sha256') != patch_hashes:
+                raise ValueError('Permission patch manifest mismatch')
+            for relative, content in core_changes.items():
+                if adapted.read('BlackBox/' + relative) != content:
+                    raise ValueError('Published permission source mismatch: ' + relative)
             chinese = adapted.read('BlackBox/app/src/main/res/values/strings.xml')
             for locale in ('values-zh', 'values-zh-rCN'):
                 if adapted.read('BlackBox/app/src/main/res/' + locale + '/strings.xml') != chinese:
@@ -132,7 +145,10 @@ def verify(artifact_path, expected_digest, repository):
                 if item.is_dir():
                     continue
                 relative = PurePosixPath(item.filename).relative_to(lock['archive_root'])
-                if str(relative) == 'blackbox-gallery-stub/src/main/res/values/strings.xml':
+                if str(relative) in core_changes:
+                    if adapted.read('BlackBox/' + str(relative)) != core_changes[str(relative)]:
+                        raise ValueError('Published permission repair differs')
+                elif str(relative) == 'blackbox-gallery-stub/src/main/res/values/strings.xml':
                     if adapted.read('BlackBox/' + str(relative)) != (repository / 'sandbox/gallery-strings-zh.xml').read_bytes():
                         raise ValueError('Published guest gallery translation mismatch')
                 elif relative.parts[0] in {'Bcore', 'black-reflection', 'compiler', 'blackbox-gallery-stub'} or str(relative) == 'LICENSE':
@@ -142,7 +158,7 @@ def verify(artifact_path, expected_digest, repository):
                 if path.read_bytes() != adapted.read('BlackBox/app/src/main/java/com/onebitmonochrome/blacksbbox/testagent/' + path.name):
                     raise ValueError('Published overlay differs from local source')
         return {'apk': name, 'apk_sha256': sha(apk), 'artifact_sha256': sha(raw), 'certificate_sha256': CERTIFICATE,
-                'version_code': 463, 'version_name': '4.7.1-test3-zh', 'default_language': 'zh-Hans', 'abi': 'arm64-v8a', 'core_source_unchanged': True,
+                'version_code': 464, 'version_name': '4.7.1-test4-permissions', 'default_language': 'zh-Hans', 'abi': 'arm64-v8a', 'core_source_unchanged': False, 'permission_fix': 'host-identity-api35', 'core_patch_sha256': patch_hashes,
                 'device_validation': 'not_run', 'files': hashes}
 
 
